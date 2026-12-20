@@ -368,7 +368,7 @@ window.addEventListener('DOMContentLoaded', () => {
       #agy-custom-models-section h3{font-size:12px;margin:0;color:#f4f4f5;font-weight:600;display:inline-flex;align-items:center;gap:6px}
       .agy-info-icon{display:inline-flex;align-items:center;justify-content:center;color:#71717a;cursor:help;vertical-align:middle;transition:color .15s ease;outline:none}
       .agy-info-icon:hover,.agy-info-icon:focus-visible{color:#e4e4e7}
-      .agy-info-popover{position:fixed;z-index:2147483002;max-width:300px;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(24,24,27,.98);box-shadow:0 10px 28px rgba(0,0,0,.55);color:#e4e4e7;font:11.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:none}
+      .agy-info-popover{position:fixed;z-index:2147483002;max-width:300px;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(24,24,27,.98);box-shadow:0 10px 28px rgba(0,0,0,.55);color:#e4e4e7;font:11.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:none;white-space:pre-line}
       .agy-info-popover[hidden]{display:none}
       .agy-toolbar,.agy-actions,.agy-group-heading,.agy-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
       .agy-toolbar{justify-content:space-between;margin-bottom:8px}.agy-actions{margin:6px 0}
@@ -448,7 +448,7 @@ window.addEventListener('DOMContentLoaded', () => {
       overlay.remove();
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
-    header.append(heading, button('Close', close));
+    header.append(heading, button(tr('Cerrar', 'Close'), close));
     const body = element('div');
     const status = statusNode();
     card.append(header, body, status);
@@ -1381,15 +1381,24 @@ function createSpecialtyBadge(specialty: unknown, compact = false): HTMLElement 
   if (!spec) return null;
   const badge = document.createElement('span');
   badge.className = 'agy-specialty-badge';
-  badge.textContent = compact ? spec.short : spec.label;
   badge.setAttribute('aria-label', spec.label);
-  if (!compact) badge.title = spec.label;
-  badge.style.cssText = compact
-    ? `display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:8.5px;font-weight:700;line-height:1;border-radius:9999px;` +
-      `margin-left:5px;color:${spec.color};background-color:${spec.bg};border:1px solid ${spec.color}40;vertical-align:middle;flex:none;cursor:help;`
-    : `display:inline-block;font-size:10px;font-weight:600;line-height:1.4;padding:1px 7px;border-radius:9999px;` +
+  if (!compact) {
+    badge.textContent = spec.label;
+    badge.title = spec.label;
+    badge.style.cssText =
+      `display:inline-block;font-size:10px;font-weight:600;line-height:1.4;padding:1px 7px;border-radius:9999px;` +
       `margin-left:8px;color:${spec.color};background-color:${spec.bg};border:1px solid ${spec.color}40;` +
       `vertical-align:middle;letter-spacing:0.02em;white-space:nowrap;`;
+  } else {
+    const inner = document.createElement('span');
+    inner.textContent = spec.short;
+    inner.style.cssText = 'display:block;line-height:1;transform:translateY(-0.5px);';
+    badge.append(inner);
+    badge.style.cssText =
+      `box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;padding:0;` +
+      `font-size:9px;font-weight:700;line-height:1;border-radius:9999px;margin-left:6px;color:${spec.color};` +
+      `background-color:${spec.bg};border:1px solid ${spec.color}45;vertical-align:middle;flex:none;cursor:help;`;
+  }
   return badge;
 }
 
@@ -1506,26 +1515,62 @@ function updateGenerationIndicators(
   else if (!fuel) dot.insertAdjacentElement('afterend', createFuelIcon('offline'));
 }
 
+function formatProviderDisplayName(provider: string): string {
+  const p = (provider || '').trim().toLowerCase();
+  const known: Record<string, string> = {
+    ollama: 'Ollama',
+    opencode: 'OpenCode',
+    openrouter: 'OpenRouter',
+    openai: 'OpenAI',
+    deepseek: 'DeepSeek',
+    anthropic: 'Anthropic',
+    google: 'Google',
+    'google-cloudcode': 'Google Cloud Code',
+    lmstudio: 'LM Studio',
+    llamacpp: 'llama.cpp',
+    vllm: 'vLLM',
+    groq: 'Groq',
+    mistral: 'Mistral',
+    xai: 'xAI',
+    custom: 'Personalizado',
+  };
+  return known[p] || (provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : 'Externo');
+}
+
+function stripProviderFromModelLabel(raw: string): string {
+  const cleaned = raw
+    .replace(/^(?:OpenCode|OpenRouter|Ollama|Google|DeepSeek|Anthropic|OpenAI|Groq|Mistral)\s*:\s*/i, '')
+    .replace(/\s*\((?:Local|Free)\)\s*$/i, '')
+    .trim();
+  return cleaned || raw;
+}
+
 function getModelIcon(model: { name?: string; displayName?: string; externalModelName?: string; provider?: string }): HTMLElement {
-  const text = `${model.name || ''} ${model.displayName || ''} ${model.externalModelName || ''} ${model.provider || ''}`.toLowerCase();
+  // Identificamos primero al desarrollador real del modelo (sin mezclar "ollama" con "llama").
+  const modelText = `${model.displayName || ''} ${model.externalModelName || ''} ${model.name || ''}`.toLowerCase();
+  const prov = (model.provider || '').toLowerCase();
   let iconName = 'spark';
-  if (text.includes('deepseek')) iconName = 'deepseek';
-  else if (text.includes('llama') || text.includes('meta')) iconName = 'meta';
-  else if (text.includes('qwen')) iconName = 'qwen';
-  else if (text.includes('glm') || text.includes('zhipu') || text.includes('z-ai')) iconName = 'zhipu';
-  else if (text.includes('claude') || text.includes('anthropic')) iconName = 'claude';
-  else if (text.includes('gpt') || text.includes('openai') || text.includes('o1') || text.includes('o3') || text.includes('o4')) iconName = 'openai';
-  else if (text.includes('gemini') || text.includes('google')) iconName = 'gemini';
-  else if (text.includes('mistral') || text.includes('codestral')) iconName = 'mistral';
-  else if (text.includes('groq')) iconName = 'groq';
-  else if (text.includes('ollama')) iconName = 'ollama';
-  else if (text.includes('openrouter')) iconName = 'openrouter';
-  else if (text.includes('opencode') || text.includes('pickle') || text.includes('zen')) iconName = 'spark';
+  let colored = false;
+  if (/\bgemma\b|\bgemini\b|\bgoogle\b/.test(modelText)) { iconName = 'google-color'; colored = true; }
+  else if (/\bqwen\b/.test(modelText)) { iconName = 'qwen-color'; colored = true; }
+  else if (/\bdeepseek\b/.test(modelText)) { iconName = 'deepseek-color'; colored = true; }
+  else if (/\bnemotron\b|\bnvidia\b/.test(modelText)) { iconName = 'nvidia-color'; colored = true; }
+  else if (/\bhy4\b|\bhunyuan\b|\btencent\b/.test(modelText)) { iconName = 'hunyuan-color'; colored = true; }
+  else if (/\bmimo\b|\bxiaomi\b/.test(modelText)) { iconName = 'xiaomi'; colored = false; }
+  else if (/\bclaude\b|\banthropic\b/.test(modelText)) { iconName = 'claude-color'; colored = true; }
+  else if (/\bgpt\b|\bopenai\b|\bo[134]\b/.test(modelText)) { iconName = 'openai'; colored = false; }
+  else if (/\bllama\b|\bmeta\b/.test(modelText)) { iconName = 'meta-color'; colored = true; }
+  else if (/\bmistral\b|\bcodestral\b/.test(modelText)) { iconName = 'mistral-color'; colored = true; }
+  else if (/\bglm\b|\bzhipu\b|\bz-ai\b/.test(modelText)) { iconName = 'zhipu-color'; colored = true; }
+  else if (prov.includes('opencode') || /\b(pickle|flint|iceman|muse|seaglass|subq|tidepool)\b/.test(modelText)) { iconName = 'spark'; colored = false; }
+  else if (prov.includes('ollama')) { iconName = 'ollama'; colored = false; }
+  else if (prov.includes('openrouter')) { iconName = 'openrouter'; colored = false; }
+  else if (prov.includes('groq')) { iconName = 'groq'; colored = false; }
 
   const img = document.createElement('img');
   img.src = `https://unpkg.com/@lobehub/icons-static-svg@latest/icons/${iconName}.svg`;
   img.alt = iconName;
-  img.style.cssText = 'width:16px;height:16px;vertical-align:-2px;margin-right:8px;filter:brightness(0) invert(1);display:inline-block;';
+  img.style.cssText = `width:16px;height:16px;vertical-align:-2px;margin-right:8px;${colored ? '' : 'filter:brightness(0) invert(1);'}display:inline-block;`;
   img.onerror = () => { img.style.display = 'none'; };
   return img;
 }
@@ -1612,7 +1657,7 @@ function getProviderIcon(provider: string): HTMLElement {
           'h3',
           '',
           ' ' +
-            first.provider +
+            formatProviderDisplayName(first.provider) +
             ' · ' +
             models.filter((model) => model.enabled !== false).length +
             '/' +
@@ -2509,17 +2554,25 @@ function getProviderIcon(provider: string): HTMLElement {
   }
 
   async function openImportExport(kind: 'import' | 'export'): Promise<void> {
-    const { body, status } = openModal(kind === 'export' ? 'Export models' : 'Import models');
+    const { body, status } = openModal(
+      kind === 'export' ? tr('Exportar modelos', 'Export models') : tr('Importar modelos', 'Import models'),
+    );
     body.append(
       element(
         'p',
         'agy-muted',
         kind === 'export'
-          ? 'Credentials are removed from this export. Add API keys on the destination device.'
-          : 'Paste a model configuration as JSON or an exported base64 string. Existing configurations are merged by name.',
+          ? tr(
+              'Las credenciales se omiten en esta exportación. Agrega tus claves API en el equipo de destino.',
+              'Credentials are removed from this export. Add API keys on the destination device.',
+            )
+          : tr(
+              'Pega una configuración de modelos en JSON o en cadena base64 exportada. Las configuraciones existentes se combinan por nombre.',
+              'Paste a model configuration as JSON or an exported base64 string. Existing configurations are merged by name.',
+            ),
       ),
     );
-    const input = jsonField(body, 'Configuration', 'agy-config-json', undefined);
+    const input = jsonField(body, tr('Configuración', 'Configuration'), 'agy-config-json', undefined);
     input.rows = 14;
     if (kind === 'export') {
       input.readOnly = true;
@@ -2531,7 +2584,7 @@ function getProviderIcon(provider: string): HTMLElement {
       const actions = element('div', 'agy-actions');
       actions.append(
         button(
-          'Select all',
+          tr('Seleccionar todo', 'Select all'),
           () => {
             input.focus();
             input.select();
@@ -2539,23 +2592,24 @@ function getProviderIcon(provider: string): HTMLElement {
           status,
         ),
         button(
-          'Copy JSON',
+          tr('Copiar JSON', 'Copy JSON'),
           async () => {
             await navigator.clipboard.writeText(input.value);
-            setStatus(status, 'Configuration copied.');
+            setStatus(status, tr('Configuración copiada.', 'Configuration copied.'));
           },
           status,
         ),
       );
       body.append(actions);
     } else {
-      const file = field(body, 'Or choose a JSON file', 'agy-import-file', '', 'file');
+      const file = field(body, tr('O selecciona un archivo JSON', 'Or choose a JSON file'), 'agy-import-file', '', 'file');
       file.accept = '.json,application/json';
       file.addEventListener('change', async () => {
         try {
           const selected = file.files?.[0];
           if (!selected) return;
-          if (selected.size > 2 * 1024 * 1024) throw new Error('Configuration files must be smaller than 2 MB.');
+          if (selected.size > 2 * 1024 * 1024)
+            throw new Error(tr('Los archivos de configuración deben pesar menos de 2 MB.', 'Configuration files must be smaller than 2 MB.'));
           input.value = await selected.text();
         } catch (error) {
           setStatus(status, String(error), true);
@@ -2563,12 +2617,19 @@ function getProviderIcon(provider: string): HTMLElement {
       });
       body.append(
         button(
-          'Import configuration',
+          tr('Importar configuración', 'Import configuration'),
           async () => {
-            if (!input.value.trim()) throw new Error('Paste a configuration or choose a file first.');
+            if (!input.value.trim())
+              throw new Error(tr('Pega una configuración o selecciona un archivo primero.', 'Paste a configuration or choose a file first.'));
             const result = requireSuccess(await ipcRenderer.invoke('storage:import-custom-models', input.value.trim()));
             await modelsChanged();
-            setStatus(status, `Imported ${result.count ?? 0} models. Add any missing API keys before use.`);
+            setStatus(
+              status,
+              tr(
+                `Se importaron ${result.count ?? 0} modelos. Agrega las claves API faltantes antes de usarlos.`,
+                `Imported ${result.count ?? 0} models. Add any missing API keys before use.`,
+              ),
+            );
           },
           status,
           true,
@@ -2577,8 +2638,8 @@ function getProviderIcon(provider: string): HTMLElement {
     }
   }
   async function discoverLocal(): Promise<void> {
-    const { body, status } = openModal('Local model servers');
-    setStatus(status, 'Checking Ollama, LM Studio and llama.cpp on this computer…');
+    const { body, status } = openModal(tr('Servidores locales de modelos', 'Local model servers'));
+    setStatus(status, tr('Buscando Ollama, LM Studio y llama.cpp en este equipo…', 'Checking Ollama, LM Studio and llama.cpp on this computer…'));
     try {
       const result = (await ipcRenderer.invoke('storage:discover-local')) as ActionResult & {
         servers?: { provider: string; apiUrl: string; models: ModelChoice[] }[];
@@ -2588,16 +2649,19 @@ function getProviderIcon(provider: string): HTMLElement {
       setStatus(
         status,
         result.servers?.length
-          ? 'Choose a server to configure its models.'
-          : 'No local model servers were found. Start a server or add its URL manually.',
+          ? tr('Elige un servidor para configurar sus modelos.', 'Choose a server to configure its models.')
+          : tr(
+              'No se encontraron servidores locales de modelos. Inicia un servidor o agrega su URL manualmente.',
+              'No local model servers were found. Start a server or add its URL manually.',
+            ),
       );
       for (const server of result.servers || []) {
         const row = element('div', 'agy-row');
         row.append(
-          element('span', '', `${server.provider} · ${server.models.length} models`),
+          element('span', '', `${formatProviderDisplayName(server.provider)} · ${server.models.length} ${tr('modelos', 'models')}`),
           element('div', 'agy-muted', server.apiUrl),
           button(
-            'Configure',
+            tr('Configurar', 'Configure'),
             () =>
               openModelModal(
                 { name: '', provider: server.provider, apiUrl: server.apiUrl, apiKey: 'none', externalModelName: '' },
@@ -2613,24 +2677,27 @@ function getProviderIcon(provider: string): HTMLElement {
     }
   }
   function openGenerationTest(model: CustomModelEntry, onResult?: (ok: boolean) => void): void {
-    const { body, status } = openModal('Test model generation');
-    body.append(element('p', '', `Model: ${model.displayName || model.externalModelName || model.name}`));
+    const { body, status } = openModal(tr('Probar generación del modelo', 'Test model generation'));
+    body.append(element('p', '', `${tr('Modelo', 'Model')}: ${model.displayName || model.externalModelName || model.name}`));
     body.append(
       element(
         'p',
         'agy-muted',
-        'Sends one “Reply with OK.” request with a 1024-token output limit using this model’s saved settings. Your provider may charge for the request. No conversation content is sent.',
+        tr(
+          'Envía una solicitud «Reply with OK.» con límite de salida de 1024 tokens usando la configuración guardada de este modelo. Tu proveedor podría cobrar la solicitud. No se envía contenido de conversaciones.',
+          'Sends one “Reply with OK.” request with a 1024-token output limit using this model’s saved settings. Your provider may charge for the request. No conversation content is sent.',
+        ),
       ),
     );
     body.append(
       button(
-        'Run generation test',
+        tr('Ejecutar prueba de generación', 'Run generation test'),
         async () => {
-          setStatus(status, 'Sending a short generation test…');
+          setStatus(status, tr('Enviando prueba corta de generación…', 'Sending a short generation test…'));
           try {
             const result = requireSuccess(await storageAPI.testModelGeneration(model));
             onResult?.(true);
-            setStatus(status, result.message || 'Generation succeeded.');
+            setStatus(status, result.message || tr('Generación exitosa.', 'Generation succeeded.'));
           } catch (error) {
             onResult?.(false);
             throw error;
@@ -2643,17 +2710,20 @@ function getProviderIcon(provider: string): HTMLElement {
   }
 
   async function openDiagnostics(): Promise<void> {
-    const { body, status } = openModal('Proxy diagnostics');
+    const { body, status } = openModal(tr('Diagnóstico del proxy', 'Proxy diagnostics'));
     body.append(
       element(
         'p',
         'agy-muted',
-        'Measured requests from this proxy process only; restarting clears the history. Up to 200 completed requests are retained. Prompts, responses, URLs and credentials are not recorded. Gateway requests have separate history in its dashboard.',
+        tr(
+          'Solicitudes medidas únicamente en este proceso del proxy; reiniciar limpia el historial. Se conservan hasta 200 solicitudes completadas. No se registran prompts, respuestas, URLs ni credenciales. Las solicitudes de pasarela tienen historial propio en su panel.',
+          'Measured requests from this proxy process only; restarting clears the history. Up to 200 completed requests are retained. Prompts, responses, URLs and credentials are not recorded. Gateway requests have separate history in its dashboard.',
+        ),
       ),
     );
     const summary = element('div');
     summary.id = 'agy-diagnostics-summary';
-    const search = field(body, 'Filter by model or provider', 'agy-diagnostics-search');
+    const search = field(body, tr('Filtrar por modelo o proveedor', 'Filter by model or provider'), 'agy-diagnostics-search');
     const recent = element('div');
     const list = element('div');
     list.id = 'agy-diagnostics-requests';
@@ -2662,9 +2732,9 @@ function getProviderIcon(provider: string): HTMLElement {
     output.readOnly = true;
     output.rows = 8;
     output.hidden = true;
-    output.setAttribute('aria-label', 'Exported diagnostic metadata');
+    output.setAttribute('aria-label', tr('Metadatos de diagnóstico exportados', 'Exported diagnostic metadata'));
     let snapshot: DiagnosticsSnapshot | undefined;
-    const token = (value: unknown) => (typeof value === 'number' ? value.toLocaleString() : 'unknown');
+    const token = (value: unknown) => (typeof value === 'number' ? value.toLocaleString() : tr('desconocido', 'unknown'));
     const render = () => {
       if (!snapshot) return;
       const s = snapshot.summary;
@@ -2672,7 +2742,10 @@ function getProviderIcon(provider: string): HTMLElement {
         element(
           'p',
           '',
-          `${s.requests} completed · ${snapshot.active} active · ${s.succeeded} succeeded · ${s.failed} failed · ${s.cancelled} cancelled`,
+          tr(
+            `${s.requests} completadas · ${snapshot.active} activas · ${s.succeeded} exitosas · ${s.failed} fallidas · ${s.cancelled} canceladas`,
+            `${s.requests} completed · ${snapshot.active} active · ${s.succeeded} succeeded · ${s.failed} failed · ${s.cancelled} cancelled`,
+          ),
         ),
       );
       summary.append(
@@ -2680,32 +2753,47 @@ function getProviderIcon(provider: string): HTMLElement {
           'p',
           'agy-muted',
           s.measuredRequests
-            ? `Provider-reported tokens: ${token(s.measuredInputRequests ? s.inputTokens : undefined)} input · ${token(s.measuredOutputRequests ? s.outputTokens : undefined)} output · ${token(s.measuredCachedRequests ? s.cachedTokens : undefined)} cached. Usage received for ${s.measuredRequests} of ${s.requests} requests; totals exclude unknown usage.`
-            : 'Token usage: unknown. No provider-reported usage received yet.',
+            ? tr(
+                `Tokens reportados por el proveedor: ${token(s.measuredInputRequests ? s.inputTokens : undefined)} entrada · ${token(s.measuredOutputRequests ? s.outputTokens : undefined)} salida · ${token(s.measuredCachedRequests ? s.cachedTokens : undefined)} caché. Uso recibido en ${s.measuredRequests} de ${s.requests} solicitudes; los totales excluyen uso desconocido.`,
+                `Provider-reported tokens: ${token(s.measuredInputRequests ? s.inputTokens : undefined)} input · ${token(s.measuredOutputRequests ? s.outputTokens : undefined)} output · ${token(s.measuredCachedRequests ? s.cachedTokens : undefined)} cached. Usage received for ${s.measuredRequests} of ${s.requests} requests; totals exclude unknown usage.`,
+              )
+            : tr(
+                'Uso de tokens: desconocido. Aún no se recibe uso reportado por el proveedor.',
+                'Token usage: unknown. No provider-reported usage received yet.',
+              ),
         ),
       );
       recent.replaceChildren();
       if (snapshot.recentModels.length)
-        recent.append(element('p', 'agy-muted', `Recently used: ${snapshot.recentModels.join(' · ')}`));
+        recent.append(element('p', 'agy-muted', `${tr('Usados recientemente', 'Recently used')}: ${snapshot.recentModels.join(' · ')}`));
       list.replaceChildren();
       const query = search.value.trim().toLowerCase();
       const rows = snapshot.requests.filter((r) => `${r.model} ${r.provider}`.toLowerCase().includes(query));
-      if (!rows.length) list.append(element('p', 'agy-muted', 'No matching requests recorded.'));
+      if (!rows.length) list.append(element('p', 'agy-muted', tr('No hay solicitudes coincidentes registradas.', 'No matching requests recorded.')));
       for (const r of rows) {
         const row = element('div', 'agy-row');
-        row.append(element('strong', '', `${r.model} · ${r.provider}`));
+        row.append(element('strong', '', `${r.model} · ${formatProviderDisplayName(r.provider)}`));
         row.append(
           element(
             'div',
             'agy-muted',
-            `${new Date(r.timestamp).toLocaleTimeString()} · ${r.outcome}${r.status ? ` (HTTP ${r.status})` : ''} · ${r.latencyMs} ms · ${r.kind === 'generation-test' ? 'generation test' : r.stream ? 'streaming' : 'request'}`,
+            `${new Date(r.timestamp).toLocaleTimeString()} · ${r.outcome}${r.status ? ` (HTTP ${r.status})` : ''} · ${r.latencyMs} ms · ${
+              r.kind === 'generation-test'
+                ? tr('prueba de generación', 'generation test')
+                : r.stream
+                  ? tr('streaming', 'streaming')
+                  : tr('solicitud', 'request')
+            }`,
           ),
         );
         row.append(
           element(
             'div',
             'agy-muted',
-            `Tokens: ${token(r.inputTokens)} input · ${token(r.outputTokens)} output · ${token(r.cachedTokens)} cached`,
+            tr(
+              `Tokens: ${token(r.inputTokens)} entrada · ${token(r.outputTokens)} salida · ${token(r.cachedTokens)} caché`,
+              `Tokens: ${token(r.inputTokens)} input · ${token(r.outputTokens)} output · ${token(r.cachedTokens)} cached`,
+            ),
           ),
         );
         list.append(row);
@@ -2719,9 +2807,9 @@ function getProviderIcon(provider: string): HTMLElement {
     search.addEventListener('input', render);
     const actions = element('div', 'agy-actions');
     actions.append(
-      button('Refresh diagnostics', refresh, status),
+      button(tr('Actualizar diagnóstico', 'Refresh diagnostics'), refresh, status),
       button(
-        'Export diagnostics',
+        tr('Exportar diagnóstico', 'Export diagnostics'),
         () => {
           output.value = JSON.stringify(snapshot, null, 2);
           output.hidden = false;
@@ -2731,7 +2819,7 @@ function getProviderIcon(provider: string): HTMLElement {
         status,
       ),
       button(
-        'Clear diagnostic history',
+        tr('Limpiar historial', 'Clear diagnostic history'),
         async () => {
           requireSuccess(await ipcRenderer.invoke('storage:clear-diagnostics'));
           output.value = '';
@@ -2746,7 +2834,7 @@ function getProviderIcon(provider: string): HTMLElement {
   }
 
   async function openGateway(): Promise<void> {
-    const { body, status } = openModal('Remote gateway');
+    const { body, status } = openModal(tr('Pasarela remota', 'Remote gateway'));
     try {
       const saved = (await ipcRenderer.invoke('storage:get-gateway')) as GatewayConfig;
       if (!body.isConnected) return;
@@ -2754,12 +2842,15 @@ function getProviderIcon(provider: string): HTMLElement {
         element(
           'p',
           'agy-muted',
-          'Connect to your proxy gateway to import its model aliases and open its management dashboard.',
+          tr(
+            'Conéctate a tu pasarela proxy para importar sus alias de modelos y abrir su panel de administración.',
+            'Connect to your proxy gateway to import its model aliases and open its management dashboard.',
+          ),
         ),
       );
-      const url = field(body, 'Gateway URL', 'agy-gateway-url', saved?.url || '', 'url');
-      const token = field(body, 'Gateway token', 'agy-gateway-token', saved?.token || '', 'password');
-      const dashboard = field(body, 'Dashboard URL (optional)', 'agy-dashboard-url', saved?.dashboardUrl || '', 'url');
+      const url = field(body, tr('URL de la pasarela', 'Gateway URL'), 'agy-gateway-url', saved?.url || '', 'url');
+      const token = field(body, tr('Token de la pasarela', 'Gateway token'), 'agy-gateway-token', saved?.token || '', 'password');
+      const dashboard = field(body, tr('URL del panel (opcional)', 'Dashboard URL (optional)'), 'agy-dashboard-url', saved?.dashboardUrl || '', 'url');
       const config = (): GatewayConfig => ({
         url: validUrl(url.value),
         token: token.value.trim(),
@@ -2771,35 +2862,41 @@ function getProviderIcon(provider: string): HTMLElement {
       const actions = element('div', 'agy-actions');
       actions.append(
         button(
-          'Save connection',
+          tr('Guardar conexión', 'Save connection'),
           async () => {
             await save();
-            setStatus(status, 'Gateway connection saved.');
+            setStatus(status, tr('Conexión de pasarela guardada.', 'Gateway connection saved.'));
           },
           status,
           true,
         ),
         button(
-          'Test gateway',
+          tr('Probar pasarela', 'Test gateway'),
           async () => {
-            setStatus(status, 'Connecting…');
+            setStatus(status, tr('Conectando…', 'Connecting…'));
             const result = requireSuccess(await ipcRenderer.invoke('storage:test-gateway', config()));
-            setStatus(status, result.message || 'Gateway reachable and authentication accepted.');
+            setStatus(status, result.message || tr('Pasarela accesible y autenticación aceptada.', 'Gateway reachable and authentication accepted.'));
           },
           status,
         ),
         button(
-          'Import model aliases',
+          tr('Importar alias de modelos', 'Import model aliases'),
           async () => {
             await save();
             const result = requireSuccess(await ipcRenderer.invoke('storage:import-gateway-models'));
             await modelsChanged();
-            setStatus(status, `Imported ${result.count ?? 0} gateway models.`);
+            setStatus(
+              status,
+              tr(
+                `Se importaron ${result.count ?? 0} modelos de la pasarela.`,
+                `Imported ${result.count ?? 0} gateway models.`,
+              ),
+            );
           },
           status,
         ),
         button(
-          'Open dashboard',
+          tr('Abrir panel', 'Open dashboard'),
           async () => {
             await save();
             requireSuccess(await ipcRenderer.invoke('storage:open-gateway-dashboard'));
@@ -3204,9 +3301,12 @@ function getProviderIcon(provider: string): HTMLElement {
             !leaf.closest('.agy-fuel-icon'),
         );
         const label = leaves.find(
-          (leaf) => matchSpecialty(leaf.textContent?.trim() || '') || findPickerModel(leaf.textContent?.trim() || ''),
+          (leaf) => {
+            const raw = leaf.dataset.agyOrigLabel || leaf.textContent?.trim() || '';
+            return Boolean(matchSpecialty(raw) || findPickerModel(raw));
+          },
         );
-        const headText = (label || node).textContent?.trim() || '';
+        const headText = (label?.dataset.agyOrigLabel || (label || node).textContent?.trim() || '');
         const effortGroup = node.querySelector<HTMLElement>('[data-testid="model-selector-effort-group"]');
         const effortValue = effortGroup?.nextElementSibling;
         const nameAnchor =
@@ -3222,17 +3322,47 @@ function getProviderIcon(provider: string): HTMLElement {
               leaf.classList.add('agy-hide-native-badge');
           }
         }
+        const model = findPickerModel(headText);
+        // Mostrar solo el nombre limpio del modelo en el listado (sin "OpenCode:" ni "(Local)"/"(Free)").
+        if (model && label) {
+          if (!label.dataset.agyOrigLabel) label.dataset.agyOrigLabel = label.textContent?.trim() || '';
+          const cleanName = stripProviderFromModelLabel(label.dataset.agyOrigLabel);
+          if (cleanName && label.textContent?.trim() !== cleanName) label.textContent = cleanName;
+        }
+        const buildConsolidatedTooltip = (): string => {
+          const lines: string[] = [];
+          if (model?.provider) {
+            const provName = formatProviderDisplayName(model.provider);
+            const isLoc = ['ollama', 'lmstudio', 'llamacpp', 'vllm', 'localai'].includes(model.provider.toLowerCase());
+            lines.push(`${tr('Proveedor', 'Provider')}: ${provName}${isLoc ? ' (Local)' : ''}`);
+          }
+          const specObj = resolveSpecialtySpec(specialty);
+          if (specObj) lines.push(`${tr('Uso recomendado', 'Recommended use')}: ${specObj.label}`);
+          const ctxW = model && typeof model.contextWindow === 'number' && model.contextWindow > 0 ? model.contextWindow : 0;
+          if (ctxW) {
+            const ctxStr = ctxW >= 1_000_000 ? `${Math.round(ctxW / 1_000_000)}M` : `${Math.round(ctxW / 1024)}K`;
+            lines.push(`${tr('Ventana de contexto', 'Context window')}: ${ctxStr} tokens`);
+          }
+          if (model?.externalModelName) lines.push(`${tr('Modelo', 'Model')}: ${model.externalModelName}`);
+          return lines.join('\n');
+        };
         let badge = node.querySelector<HTMLElement>('.agy-specialty-badge');
         if (!specialty) badge?.remove();
         else if (!badge) {
           badge = createSpecialtyBadge(specialty, true) || undefined;
-          if (badge) {
-            const specLabel = badge.getAttribute('aria-label') || '';
-            if (specLabel) attachDarkTooltip(badge, `Uso recomendado: ${specLabel}`);
-          }
+          if (badge) attachDarkTooltip(badge, buildConsolidatedTooltip);
         }
-
-        const model = findPickerModel(headText);
+        let infoBtn = node.querySelector<HTMLElement>('.agy-picker-info');
+        if (model && !badge) {
+          if (!infoBtn) {
+            infoBtn = createInfoIcon(buildConsolidatedTooltip());
+            infoBtn.classList.add('agy-picker-info');
+            infoBtn.style.marginLeft = '6px';
+          }
+        } else {
+          infoBtn?.remove();
+          infoBtn = null;
+        }
         let pickerIcon = node.querySelector<HTMLElement>('.agy-picker-icon');
         if (!model) pickerIcon?.remove();
         else {
@@ -3317,22 +3447,11 @@ function getProviderIcon(provider: string): HTMLElement {
           fuel = next;
         }
 
-        let meta = node.querySelector<HTMLElement>('.agy-picker-meta');
-        const ctxWindow = model && typeof model.contextWindow === 'number' && model.contextWindow > 0 ? model.contextWindow : 0;
-        if (!ctxWindow) meta?.remove();
-        else {
-          const ctxLabel = ctxWindow >= 1_000_000 ? `${Math.round(ctxWindow / 1_000_000)}M` : `${Math.round(ctxWindow / 1024)}K`;
-          if (!meta) {
-            meta = element('span', 'agy-picker-meta', ctxLabel);
-            meta.style.cursor = 'help';
-            attachDarkTooltip(meta, () => `Ventana de contexto: ${meta?.textContent || ctxLabel} tokens`);
-          } else if (meta.textContent !== ctxLabel) {
-            meta.textContent = ctxLabel;
-          }
-        }
+        // Consolidamos proveedor, uso y ventana de contexto en el tooltip; ya no saturamos la fila con "128K".
+        node.querySelector<HTMLElement>('.agy-picker-meta')?.remove();
 
-        // Order: name, test dot, quota meter, specialty bubble, context window.
-        const indicators = [dot, fuel, badge, meta].filter(Boolean) as Node[];
+        // Order: name, test dot, quota meter, specialty bubble (or info icon).
+        const indicators = [dot, fuel, badge, infoBtn].filter(Boolean) as Node[];
         if (!indicators.length) continue;
         if (nameAnchor) nameAnchor.after(...indicators);
         else node.append(...indicators);
@@ -3507,6 +3626,11 @@ function getProviderIcon(provider: string): HTMLElement {
       for (const dot of menu.querySelectorAll('.agy-generation-dot')) dot.remove();
       for (const fuel of menu.querySelectorAll('.agy-fuel-icon')) fuel.remove();
       for (const meta of menu.querySelectorAll('.agy-picker-meta')) meta.remove();
+      for (const infoEl of menu.querySelectorAll('.agy-picker-info')) infoEl.remove();
+      for (const orig of menu.querySelectorAll<HTMLElement>('[data-agy-orig-label]')) {
+        if (orig.dataset.agyOrigLabel) orig.textContent = orig.dataset.agyOrigLabel;
+        delete orig.dataset.agyOrigLabel;
+      }
       for (const icon of menu.querySelectorAll('.agy-picker-icon')) icon.remove();
       if (hidePopoverTimer) clearTimeout(hidePopoverTimer);
       hideInfoTooltip();

@@ -28,18 +28,25 @@ class ProbeResponse extends Writable {
   }
 }
 
+const LOCAL_PROBE_PROVIDERS = new Set(['ollama', 'lmstudio', 'llamacpp', 'vllm', 'localai', 'tabby', 'textgen', 'litellm', 'aphrodite']);
+
 /** Explicitly invoked only. One short generation; no retries, tools, user prompt or fallback models. */
 export async function runGenerationProbe(input: CustomModel) {
   const startedAt = Date.now();
   const response = new ProbeResponse();
   response.on('error', () => {});
+  const isLocal =
+    LOCAL_PROBE_PROVIDERS.has((input.provider || '').toLowerCase()) ||
+    /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::|\/|$)/i.test(input.apiUrl || '');
+  // Los modelos locales (7B/14B en Ollama) necesitan hasta 120 s para cargar en frío en VRAM/RAM.
+  const probeTimeoutMs = isLocal ? 120_000 : 30_000;
   const model = {
     ...input,
     enabled: true,
     maxRetries: 0,
     fallbackModels: [],
-    timeout: 30000,
-    retryBudgetMs: 30000,
+    timeout: probeTimeoutMs,
+    retryBudgetMs: probeTimeoutMs,
     maxOutputTokens: GENERATION_PROBE_OUTPUT_TOKENS,
     extraBody: undefined,
     thinkingBudget: undefined,
@@ -57,12 +64,21 @@ export async function runGenerationProbe(input: CustomModel) {
     false,
     'generation-test',
   );
-  if (response.statusCode < 200 || response.statusCode >= 300 || response.errored)
+  if (response.statusCode < 200 || response.statusCode >= 300 || response.errored) {
+    const hint =
+      response.statusCode === 429
+        ? 'Límite de tasa alcanzado (HTTP 429). Espera unos minutos o configura una API key del proveedor.'
+        : response.statusCode === 504
+          ? isLocal
+            ? 'Tiempo de espera agotado (HTTP 504). El modelo local tardó demasiado en cargar en memoria/GPU; verifica Ollama.'
+            : 'Tiempo de espera agotado (HTTP 504). El proveedor no respondió a tiempo.'
+          : `Generation failed (HTTP ${response.statusCode}). Check model access, provider quota, configuration and the ${GENERATION_PROBE_OUTPUT_TOKENS}-token test output limit.`;
     return {
       success: false,
       status: response.statusCode,
-      error: `Generation failed (HTTP ${response.statusCode}). Check model access, provider quota, configuration and the ${GENERATION_PROBE_OUTPUT_TOKENS}-token test output limit.`,
+      error: hint,
     };
+  }
   return {
     success: true,
     status: response.statusCode,
