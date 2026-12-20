@@ -288,39 +288,69 @@ window.addEventListener('DOMContentLoaded', () => {
   function hideInfoTooltip(): void {
     if (infoTooltipEl) infoTooltipEl.hidden = true;
   }
+  function attachDarkTooltip(target: HTMLElement, textOrGetter: string | (() => string)): void {
+    const get = typeof textOrGetter === 'function' ? textOrGetter : () => textOrGetter;
+    const show = () => {
+      const t = get();
+      if (t) showInfoTooltip(target, t);
+    };
+    target.addEventListener('mouseenter', show);
+    target.addEventListener('mouseleave', hideInfoTooltip);
+    target.addEventListener('focus', show);
+    target.addEventListener('blur', hideInfoTooltip);
+  }
+  function cloneNativeInfoSvg(): SVGElement | null {
+    // Clona el icono (i) nativo de Antigravity (p. ej. de "Modelos Claude y GPT" o "Modelos Gemini")
+    // para que sea 100% idéntico al píxel.
+    const headings = Array.from(document.querySelectorAll<HTMLElement>('h1,h2,h3,h4,div,span'));
+    const nativeHead = headings.find(
+      (n) =>
+        !n.closest('#agy-custom-models-section') &&
+        /^(?:Modelos\s+Claude\s+y\s+GPT|Claude\s+and\s+GPT\s+models|Modelos\s+Gemini|Gemini\s+Models)$/i.test(
+          n.textContent?.trim() || '',
+        ),
+    );
+    const parent = nativeHead?.parentElement;
+    const nativeSvg = parent?.querySelector<SVGElement>('svg');
+    if (nativeSvg && !nativeSvg.closest('#agy-custom-models-section')) {
+      const cloned = nativeSvg.cloneNode(true) as SVGElement;
+      cloned.setAttribute('aria-hidden', 'true');
+      return cloned;
+    }
+    return null;
+  }
   function createInfoIcon(tooltip: string): HTMLElement {
     const btn = document.createElement('span');
     btn.className = 'agy-info-icon';
     btn.tabIndex = 0;
     btn.setAttribute('aria-label', tooltip);
     btn.setAttribute('role', 'img');
-    btn.addEventListener('mouseenter', () => showInfoTooltip(btn, tooltip));
-    btn.addEventListener('mouseleave', hideInfoTooltip);
-    btn.addEventListener('focus', () => showInfoTooltip(btn, tooltip));
-    btn.addEventListener('blur', hideInfoTooltip);
+    attachDarkTooltip(btn, tooltip);
+    const cloned = cloneNativeInfoSvg();
+    if (cloned) {
+      btn.append(cloned);
+      return btn;
+    }
+    // Fallback exacto al icono Lucide Info usado por Antigravity
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('width', '14');
-    svg.setAttribute('height', '14');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.4');
+    svg.setAttribute('stroke-width', '1.75');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', '8');
-    circle.setAttribute('cy', '8');
-    circle.setAttribute('r', '6.2');
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', '8');
-    line.setAttribute('y1', '7.2');
-    line.setAttribute('x2', '8');
-    line.setAttribute('y2', '11');
-    line.setAttribute('stroke-linecap', 'round');
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('cx', '8');
-    dot.setAttribute('cy', '4.9');
-    dot.setAttribute('r', '0.6');
-    dot.setAttribute('fill', 'currentColor');
-    svg.append(circle, line, dot);
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '10');
+    const stem = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    stem.setAttribute('d', 'M12 16v-4');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    dot.setAttribute('d', 'M12 8h.01');
+    svg.append(circle, stem, dot);
     btn.append(svg);
     return btn;
   }
@@ -358,10 +388,10 @@ window.addEventListener('DOMContentLoaded', () => {
       .agy-row-usage-ring{width:26px;height:26px;flex:none;display:block}
       .agy-row .agy-actions{margin:8px 0 0;gap:6px}
       .agy-row .agy-btn{font-weight:600;padding:0 11px}
-      #agy-custom-models-section .agy-btn,#agy-modal-overlay .agy-btn{appearance:none;font:inherit;font-size:11px;font-weight:500;line-height:1;height:26px;padding:0 10px;color:#e4e4e7;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:9999px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;transition:background .15s ease,border-color .15s ease}
-      #agy-custom-models-section .agy-primary,#agy-modal-overlay .agy-primary{height:28px;padding:0 14px;font-size:12px;background:#2563eb;color:#ffffff;border-color:#2563eb;font-weight:600}
-      #agy-custom-models-section .agy-btn:hover,#agy-modal-overlay .agy-btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22)}
-      #agy-custom-models-section .agy-primary:hover,#agy-modal-overlay .agy-primary:hover{background:#1d4ed8;border-color:#1d4ed8}
+      #agy-custom-models-section .agy-btn,#agy-modal-overlay .agy-btn{appearance:none;font:inherit;font-size:11px;font-weight:500;line-height:1;height:26px;padding:0 10px;color:#e4e4e7;background:rgba(255,255,255,.06);border:none;border-radius:9999px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;transition:background .15s ease}
+      #agy-custom-models-section .agy-primary,#agy-modal-overlay .agy-primary{height:28px;padding:0 14px;font-size:12px;background:#2563eb;color:#ffffff;border:none;font-weight:600}
+      #agy-custom-models-section .agy-btn:hover,#agy-modal-overlay .agy-btn:hover{background:rgba(255,255,255,.13)}
+      #agy-custom-models-section .agy-primary:hover,#agy-modal-overlay .agy-primary:hover{background:#1d4ed8}
       #agy-custom-models-section .agy-btn:disabled,#agy-modal-overlay .agy-btn:disabled{opacity:.45;cursor:wait}
       #agy-custom-models-section :focus-visible,#agy-modal-overlay :focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
       .agy-status{color:#86efac;font-size:11.5px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}.agy-status:empty{display:none}.agy-error{color:#fca5a5}
@@ -1352,11 +1382,11 @@ function createSpecialtyBadge(specialty: unknown, compact = false): HTMLElement 
   const badge = document.createElement('span');
   badge.className = 'agy-specialty-badge';
   badge.textContent = compact ? spec.short : spec.label;
-  badge.title = spec.label;
   badge.setAttribute('aria-label', spec.label);
+  if (!compact) badge.title = spec.label;
   badge.style.cssText = compact
-    ? `display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;font-size:10px;font-weight:700;line-height:1;border-radius:9999px;` +
-      `margin-left:6px;color:${spec.color};background-color:${spec.bg};border:1px solid ${spec.color}40;vertical-align:middle;flex:none;`
+    ? `display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;font-size:8.5px;font-weight:700;line-height:1;border-radius:9999px;` +
+      `margin-left:5px;color:${spec.color};background-color:${spec.bg};border:1px solid ${spec.color}40;vertical-align:middle;flex:none;cursor:help;`
     : `display:inline-block;font-size:10px;font-weight:600;line-height:1.4;padding:1px 7px;border-radius:9999px;` +
       `margin-left:8px;color:${spec.color};background-color:${spec.bg};border:1px solid ${spec.color}40;` +
       `vertical-align:middle;letter-spacing:0.02em;white-space:nowrap;`;
@@ -1413,7 +1443,7 @@ function createGenerationDot(model: GenerationModel): HTMLElement {
   dot.className = 'agy-generation-dot';
   dot.textContent = '·';
   dot.hidden = !generationSucceeded(model);
-  if (!dot.hidden) dot.title = 'Responde al test de generación';
+  if (!dot.hidden) dot.setAttribute('aria-label', 'Responde al test de generación');
   return dot;
 }
 
@@ -1428,14 +1458,15 @@ function createFuelIcon(kind: ModelQuotaLevel): HTMLElement {
   const wrap = document.createElement('span');
   wrap.className = 'agy-fuel-icon';
   wrap.dataset.level = kind;
-  wrap.title =
+  const label =
     kind === 'offline'
       ? 'No responde al test de generación'
       : kind === 'empty'
         ? 'Cuota agotada para este modelo'
         : 'Cuota baja para este modelo';
   wrap.setAttribute('role', 'img');
-  wrap.setAttribute('aria-label', wrap.title);
+  wrap.setAttribute('aria-label', label);
+  wrap.dataset.tooltip = label;
   wrap.style.cssText =
     `display:inline-flex;align-items:center;flex:none;margin-left:4px;vertical-align:middle;` +
     `color:${kind === 'low' ? '#eab308' : '#ef4444'};`;
@@ -3193,7 +3224,13 @@ function getProviderIcon(provider: string): HTMLElement {
         }
         let badge = node.querySelector<HTMLElement>('.agy-specialty-badge');
         if (!specialty) badge?.remove();
-        else if (!badge) badge = createSpecialtyBadge(specialty, true) || undefined;
+        else if (!badge) {
+          badge = createSpecialtyBadge(specialty, true) || undefined;
+          if (badge) {
+            const specLabel = badge.getAttribute('aria-label') || '';
+            if (specLabel) attachDarkTooltip(badge, `Uso recomendado: ${specLabel}`);
+          }
+        }
 
         const model = findPickerModel(headText);
         let pickerIcon = node.querySelector<HTMLElement>('.agy-picker-icon');
@@ -3202,30 +3239,62 @@ function getProviderIcon(provider: string): HTMLElement {
           if (!pickerIcon) {
             pickerIcon = element('span', 'agy-picker-icon');
             pickerIcon.append(getModelIcon(model));
-            // Alinear el icono en la misma columna que los iconos nativos de Gemini/Claude
-            const nativeRef = Array.from(menu.querySelectorAll<SVGElement>('[role="menuitem"] svg, [role="menuitemradio"] svg')).find(
-              (svg) => !svg.closest('.agy-picker-icon, .agy-fuel-icon, .agy-model-search-box, .agy-other-usage-item'),
-            );
+            // Si el ítem nativo tiene un slot vacío de icono antes del texto, montamos ahí directamente.
             const iconTarget = label || nameAnchor;
-            if (iconTarget && iconTarget.parentElement) iconTarget.before(pickerIcon);
-            else node.prepend(pickerIcon);
-            if (nativeRef) {
-              const targetLeft = nativeRef.getBoundingClientRect().left;
-              const currentLeft = pickerIcon.getBoundingClientRect().left;
-              const delta = currentLeft - targetLeft;
-              if (delta > 2 && delta < 36) {
-                pickerIcon.style.marginLeft = `-${Math.round(delta)}px`;
+            const prevSib = iconTarget?.previousElementSibling as HTMLElement | null;
+            const isEmptySlot =
+              prevSib &&
+              !prevSib.textContent?.trim() &&
+              !prevSib.querySelector('svg, img') &&
+              prevSib.getBoundingClientRect().width >= 12 &&
+              prevSib.getBoundingClientRect().width <= 28;
+            if (isEmptySlot) {
+              prevSib.replaceChildren(pickerIcon);
+              pickerIcon.style.marginRight = '0';
+            } else if (iconTarget && iconTarget.parentElement) {
+              iconTarget.before(pickerIcon);
+            } else {
+              node.prepend(pickerIcon);
+            }
+          }
+          // Alinear exactamente con la columna de logos nativos (Gemini/Claude), esperando al layout final.
+          const alignPickerIcon = (iconEl: HTMLElement) => {
+            if (!iconEl.isConnected || !menu.isConnected) return;
+            const menuLeft = menu.getBoundingClientRect().left;
+            let nativeLogoLeft = Infinity;
+            for (const candidate of menu.querySelectorAll<Element>('[role="menuitem"] svg, [role="menuitemradio"] svg, [role="menuitem"] img, [role="menuitemradio"] img')) {
+              if (candidate.closest('.agy-picker-icon, .agy-fuel-icon, .agy-model-search-box, .agy-other-usage-item')) continue;
+              const r = candidate.getBoundingClientRect();
+              if (r.width >= 10 && r.width <= 24 && r.left >= menuLeft && r.left < menuLeft + 56) {
+                if (r.left < nativeLogoLeft) nativeLogoLeft = r.left;
               }
             }
+            if (!Number.isFinite(nativeLogoLeft)) return;
+            iconEl.style.marginLeft = '0px';
+            const currentLeft = iconEl.getBoundingClientRect().left;
+            const delta = Math.round(currentLeft - nativeLogoLeft);
+            if (delta > 1 && delta <= 44) {
+              iconEl.style.marginLeft = `-${delta}px`;
+              const p = iconEl.parentElement;
+              if (p && window.getComputedStyle(p).overflow === 'hidden') p.style.overflow = 'visible';
+            }
+          };
+          alignPickerIcon(pickerIcon);
+          if (typeof requestAnimationFrame === 'function') {
+            const ref = pickerIcon;
+            requestAnimationFrame(() => alignPickerIcon(ref));
           }
         }
         let dot = node.querySelector<HTMLElement>('.agy-generation-dot');
         if (!model) dot?.remove();
         else {
-          if (!dot) dot = createGenerationDot(model);
+          if (!dot) {
+            dot = createGenerationDot(model);
+            attachDarkTooltip(dot, () => (dot && !dot.hidden ? 'Responde al test de generación' : ''));
+          }
           const ok = generationSucceeded(model);
           dot.hidden = !ok;
-          dot.title = ok ? 'Responde al test de generación' : '';
+          dot.setAttribute('aria-label', ok ? 'Responde al test de generación' : '');
         }
 
         // Native effort items split the label ("Gemini 4 Argon" + "Medium"), so
@@ -3243,6 +3312,7 @@ function getProviderIcon(provider: string): HTMLElement {
         if (!fuelLevel) fuel?.remove();
         else if (!fuel || fuel.dataset.level !== fuelLevel) {
           const next = createFuelIcon(fuelLevel);
+          attachDarkTooltip(next, next.dataset.tooltip || '');
           if (fuel) fuel.replaceWith(next);
           fuel = next;
         }
@@ -3252,8 +3322,13 @@ function getProviderIcon(provider: string): HTMLElement {
         if (!ctxWindow) meta?.remove();
         else {
           const ctxLabel = ctxWindow >= 1_000_000 ? `${Math.round(ctxWindow / 1_000_000)}M` : `${Math.round(ctxWindow / 1024)}K`;
-          if (!meta) meta = element('span', 'agy-picker-meta', ctxLabel);
-          else if (meta.textContent !== ctxLabel) meta.textContent = ctxLabel;
+          if (!meta) {
+            meta = element('span', 'agy-picker-meta', ctxLabel);
+            meta.style.cursor = 'help';
+            attachDarkTooltip(meta, () => `Ventana de contexto: ${meta?.textContent || ctxLabel} tokens`);
+          } else if (meta.textContent !== ctxLabel) {
+            meta.textContent = ctxLabel;
+          }
         }
 
         // Order: name, test dot, quota meter, specialty bubble, context window.
@@ -3434,6 +3509,7 @@ function getProviderIcon(provider: string): HTMLElement {
       for (const meta of menu.querySelectorAll('.agy-picker-meta')) meta.remove();
       for (const icon of menu.querySelectorAll('.agy-picker-icon')) icon.remove();
       if (hidePopoverTimer) clearTimeout(hidePopoverTimer);
+      hideInfoTooltip();
       otherUsageBtn?.remove();
       otherUsagePopover?.remove();
       for (const leaf of menu.querySelectorAll('.agy-hide-native-badge')) leaf.classList.remove('agy-hide-native-badge');
