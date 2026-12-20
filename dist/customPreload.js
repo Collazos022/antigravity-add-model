@@ -300,7 +300,7 @@ window.addEventListener('DOMContentLoaded', () => {
       .agy-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;min-width:0;color:#a1a1aa;font-size:11.5px}
       #agy-custom-models-section #agy-model-search{height:30px;padding:0 10px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.1);color:#e4e4e7;font-size:12px}
       .agy-picker-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:8px;flex:none;vertical-align:middle}
-      .agy-picker-icon svg,.agy-picker-icon img{width:16px;height:16px;display:block}
+      .agy-picker-icon svg,.agy-picker-icon img{width:16px!important;height:16px!important;margin:0!important;display:block!important}
       .agy-other-usage-popover{position:fixed;z-index:2147483001;width:300px;max-width:calc(100vw - 24px);max-height:min(420px,calc(100vh - 32px));overflow-y:auto;padding:12px 14px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(20,20,23,.98);box-shadow:0 12px 36px rgba(0,0,0,.6);color:#e4e4e7;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left}
       .agy-other-usage-popover[hidden]{display:none}
       .agy-oup-header{font-size:11px;color:#a1a1aa;margin:0 0 10px}
@@ -1371,7 +1371,7 @@ window.addEventListener('DOMContentLoaded', () => {
             colored = true;
         }
         else if (/\bmimo\b|\bxiaomi\b/.test(modelText)) {
-            iconName = 'xiaomi';
+            iconName = 'spark';
             colored = false;
         }
         else if (/\bclaude\b|\banthropic\b/.test(modelText)) {
@@ -1414,7 +1414,16 @@ window.addEventListener('DOMContentLoaded', () => {
         img.src = `https://unpkg.com/@lobehub/icons-static-svg@latest/icons/${iconName}.svg`;
         img.alt = iconName;
         img.style.cssText = `width:16px;height:16px;vertical-align:-2px;margin-right:8px;${colored ? '' : 'filter:brightness(0) invert(1);'}display:inline-block;`;
-        img.onerror = () => { img.style.display = 'none'; };
+        img.onerror = () => {
+            if (!img.dataset.fallback) {
+                img.dataset.fallback = '1';
+                img.src = 'https://unpkg.com/@lobehub/icons-static-svg@latest/icons/spark.svg';
+                img.style.filter = 'brightness(0) invert(1)';
+            }
+            else {
+                img.style.display = 'none';
+            }
+        };
         return img;
     }
     function getProviderIcon(provider) {
@@ -1442,7 +1451,16 @@ window.addEventListener('DOMContentLoaded', () => {
         img.src = `https://unpkg.com/@lobehub/icons-static-svg@latest/icons/${iconName}.svg`;
         img.alt = provider;
         img.style.cssText = 'width:18px;height:18px;vertical-align:middle;margin-right:8px;filter:brightness(0) invert(1);display:inline-block;';
-        img.onerror = () => { img.style.display = 'none'; };
+        img.onerror = () => {
+            if (!img.dataset.fallback) {
+                img.dataset.fallback = '1';
+                img.src = 'https://unpkg.com/@lobehub/icons-static-svg@latest/icons/spark.svg';
+                img.style.filter = 'brightness(0) invert(1)';
+            }
+            else {
+                img.style.display = 'none';
+            }
+        };
         return img;
     }
     async function renderCustomModelsList() {
