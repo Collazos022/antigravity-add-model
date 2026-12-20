@@ -30,6 +30,7 @@ async function fixture(html = composer, route = `/c/${idA}`, quota: unknown = un
   const quotaCalls: { modelName?: string }[] = [];
   const invoke = vi.fn((channel: string, payload?: unknown) => {
     if (channel === 'storage:get-custom-models') return Promise.resolve([]);
+    if (channel === 'storage:get-diagnostics') return Promise.resolve({ providerLimits: {} });
     if (channel === 'storage:get-quota-indicator') {
       quotaCalls.push(payload as { modelName?: string });
       return Promise.resolve(quota);
@@ -373,6 +374,65 @@ describe('reactive context ring', () => {
     expect(f.dom.window.document.querySelector('[data-agy-context-ring]')).toBeNull();
     expect(f.dom.window.document.querySelectorAll('[data-agy-quota-ring]')).toHaveLength(0);
     expect(f.dom.window.document.querySelector('[data-agy-quota-tooltip]')).toBeNull();
+  });
+
+  it('leaves the Antigravity 2.42 native context indicator untouched for native models', async () => {
+    const native242 =
+      '<div data-testid="agent-input-box"><textarea></textarea>' +
+      '<button data-testid="model-selector-trigger">Gemini Neon Medio</button>' +
+      '<div class="right-controls"><button aria-label="Agent permissions">Turbo</button>' +
+      '<button id="native-ctx" aria-label="Context and quota indicator"><svg><circle cx="10" cy="10" r="7"/></svg></button>' +
+      '<button type="submit" aria-label="Send"></button></div></div>';
+    const f = await fixture(native242, `/c/${idA}`, { kind: 'native', fiveHour: { remaining: 0.7 } });
+    await vi.waitFor(() => expect(f.quotaCalls).toHaveLength(1));
+    await settle();
+    expect(f.ring()).toBeNull();
+    expect(f.five()).toBeNull();
+    expect(f.weekly()).toBeNull();
+    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
+    expect(nativeBtn.style.display).toBe('');
+  });
+
+  it('replicates the 2.42 context meter in the exact native slot for external models', async () => {
+    const native242 =
+      '<div data-testid="agent-input-box"><textarea></textarea>' +
+      '<button data-testid="model-selector-trigger">OpenCode: Big Pickle</button>' +
+      '<div class="right-controls"><button aria-label="Agent permissions">Turbo</button>' +
+      '<button id="native-ctx" aria-label="Indicador de contexto y cuota"><svg><circle cx="10" cy="10" r="7"/></svg></button>' +
+      '<button type="submit" aria-label="Enviar"></button></div></div>';
+    const f = await fixture(native242, `/c/${idA}`, { kind: 'external' });
+    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
+    f.requests[0].resolve({
+      conversationId: idA,
+      source: 'measured',
+      currentTokens: 25600,
+      maxTokens: 128000,
+      promptTokens: 20000,
+      cachedTokens: 4000,
+      outputTokens: 1200,
+      thinkingTokens: 400,
+      limitSource: 'configured',
+    });
+    await settle();
+    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
+    expect(nativeBtn.style.display).toBe('none');
+    expect(f.ring()).not.toBeNull();
+    expect(f.ring().dataset.nativeSlot).toBe('true');
+    expect(nativeBtn.nextElementSibling).toBe(f.ring());
+    expect(f.five()).toBeNull();
+    expect(f.weekly()).toBeNull();
+    f.ring().click();
+    const tip = f.tooltip()!;
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('Ventana de contexto');
+    expect(tip.textContent).toContain('20% usado');
+    expect(tip.textContent).toContain('25.6K de 128K tokens');
+    expect(tip.textContent).toContain('Entrada y caché');
+    expect(tip.textContent).toContain('Salida y razonamiento');
+    expect(tip.textContent).toContain('Libre');
+    expect(tip.textContent).toContain('Uso');
+    f.dom.window.dispatchEvent(new f.dom.window.Event('pagehide'));
+    expect(nativeBtn.style.display).toBe('');
   });
 });
 

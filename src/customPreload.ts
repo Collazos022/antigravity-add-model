@@ -265,12 +265,39 @@ window.addEventListener('DOMContentLoaded', () => {
   function tr(es: string, en: string): string {
     return isSpanishUi() ? es : en;
   }
+  let infoTooltipEl: HTMLDivElement | undefined;
+  function showInfoTooltip(anchor: HTMLElement, text: string): void {
+    if (!infoTooltipEl || !infoTooltipEl.isConnected) {
+      infoTooltipEl = document.createElement('div');
+      infoTooltipEl.className = 'agy-info-popover';
+      infoTooltipEl.setAttribute('role', 'tooltip');
+      document.body.append(infoTooltipEl);
+    }
+    infoTooltipEl.textContent = text;
+    infoTooltipEl.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    const w = infoTooltipEl.offsetWidth || 280;
+    const h = infoTooltipEl.offsetHeight || 48;
+    const margin = 8;
+    const left = Math.max(margin, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - margin));
+    let top = rect.top - h - 8;
+    if (top < margin) top = rect.bottom + 8;
+    infoTooltipEl.style.left = `${Math.round(left)}px`;
+    infoTooltipEl.style.top = `${Math.round(top)}px`;
+  }
+  function hideInfoTooltip(): void {
+    if (infoTooltipEl) infoTooltipEl.hidden = true;
+  }
   function createInfoIcon(tooltip: string): HTMLElement {
     const btn = document.createElement('span');
     btn.className = 'agy-info-icon';
-    btn.title = tooltip;
+    btn.tabIndex = 0;
     btn.setAttribute('aria-label', tooltip);
     btn.setAttribute('role', 'img');
+    btn.addEventListener('mouseenter', () => showInfoTooltip(btn, tooltip));
+    btn.addEventListener('mouseleave', hideInfoTooltip);
+    btn.addEventListener('focus', () => showInfoTooltip(btn, tooltip));
+    btn.addEventListener('blur', hideInfoTooltip);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 16 16');
     svg.setAttribute('width', '14');
@@ -309,8 +336,10 @@ window.addEventListener('DOMContentLoaded', () => {
       #agy-custom-models-section h2{font-size:13px;margin:0;color:#f4f4f5;font-weight:600;display:inline-flex;align-items:center;gap:6px}
       #agy-modal-overlay h2{font-size:15px;margin:0;color:#fafafa;font-weight:600}
       #agy-custom-models-section h3{font-size:12px;margin:0;color:#f4f4f5;font-weight:600;display:inline-flex;align-items:center;gap:6px}
-      .agy-info-icon{display:inline-flex;align-items:center;justify-content:center;color:#71717a;cursor:help;vertical-align:middle;transition:color .15s ease}
-      .agy-info-icon:hover{color:#e4e4e7}
+      .agy-info-icon{display:inline-flex;align-items:center;justify-content:center;color:#71717a;cursor:help;vertical-align:middle;transition:color .15s ease;outline:none}
+      .agy-info-icon:hover,.agy-info-icon:focus-visible{color:#e4e4e7}
+      .agy-info-popover{position:fixed;z-index:2147483002;max-width:300px;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(24,24,27,.98);box-shadow:0 10px 28px rgba(0,0,0,.55);color:#e4e4e7;font:11.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:none}
+      .agy-info-popover[hidden]{display:none}
       .agy-toolbar,.agy-actions,.agy-group-heading,.agy-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
       .agy-toolbar{justify-content:space-between;margin-bottom:8px}.agy-actions{margin:6px 0}
       .agy-muted{color:#a1a1aa;font-size:11.5px;overflow-wrap:anywhere}.agy-group{margin-top:14px}
@@ -2765,22 +2794,29 @@ function getProviderIcon(provider: string): HTMLElement {
     const root = settingsRoot || (settingsRoute ? document.body : null);
     if (!root) return null;
     const headings = Array.from(root.querySelectorAll<HTMLElement>('h1,h2,h3,h4,[role="heading"],div,span'));
-    const heading = headings.find(
-      (node) =>
-        node.children.length === 0 &&
-        /^(Other\s+models|Otros\s+modelos|Models\s*(?:&|and)\s*Usage|Model Settings|Models|Modelos|API Keys|Claves API|MCP Servers|MCP)$/i.test(node.textContent?.trim() || '') &&
-        isSettingsContent(node),
-    );
+    // En Antigravity 2.42 ("Modelos y uso"), priorizamos el último bloque nativo
+    // ("Modelos Claude y GPT" / "Modelos Gemini") para montar Modelos Externos al final.
+    const findHeading = (pattern: RegExp) =>
+      headings.find(
+        (node) =>
+          node.children.length === 0 &&
+          pattern.test(node.textContent?.trim() || '') &&
+          isSettingsContent(node),
+      );
+    const heading =
+      findHeading(/^(Claude\s+and\s+GPT\s+models|Modelos\s+Claude\s+y\s+GPT)$/i) ||
+      findHeading(/^(Gemini\s+Models|Modelos\s+Gemini)$/i) ||
+      findHeading(/^(Other\s+models|Otros\s+modelos|Models\s*(?:&|and|y)\s*(?:Usage|uso)|Model\s+Settings|Models|Modelos|API\s+Keys|Claves\s+API|MCP\s+Servers|MCP)$/i);
     if (heading) {
-      const section = heading.closest('section');
-      if (section && root.contains(section)) return section;
-      const panel = heading.closest('[role="tabpanel"]');
-      if (panel && root.contains(panel)) return panel as HTMLElement;
       let content: HTMLElement = heading;
       while (content.parentElement && content.parentElement !== root) {
         if (content.parentElement.classList.contains('overflow-y-auto')) return content;
         content = content.parentElement;
       }
+      const panel = heading.closest('[role="tabpanel"]');
+      if (panel && root.contains(panel)) return panel as HTMLElement;
+      const section = heading.closest('section');
+      if (section && root.contains(section)) return section;
       const fallback = heading.parentElement?.parentElement || heading.parentElement;
       return fallback && root.contains(fallback) ? fallback : root;
     }
@@ -2977,14 +3013,14 @@ function getProviderIcon(provider: string): HTMLElement {
     installStyles();
     const section = element('section');
     section.id = 'agy-custom-models-section';
-    section.setAttribute('aria-label', tr('Modelos personalizados', 'Custom Models'));
+    section.setAttribute('aria-label', tr('Modelos Externos', 'External Models'));
     const header = element('div', 'agy-toolbar');
-    const title = element('h2', '', tr('Modelos personalizados', 'Custom Models'));
+    const title = element('h2', '', tr('Modelos Externos', 'External Models'));
     title.append(
       createInfoIcon(
         tr(
-          'Conexiones con proveedores externos, modelos locales (Ollama) y pasarelas remotas.',
-          'Provider connections, local models and remote gateways.',
+          'Sección añadida por el plugin Antigravity add Model. Permite conectar modelos locales (Ollama) y proveedores externos (OpenCode, OpenRouter, DeepSeek o pasarelas remotas), gestionar sus capacidades y ver sus límites reales de uso sin consumir tu cuota de Gemini.',
+          'Added by the Antigravity add Model plugin. Connects local models (Ollama) and external providers (OpenCode, OpenRouter, DeepSeek or remote gateways), manages capabilities and tracks real provider rate limits without consuming your Gemini quota.',
         ),
       ),
     );
@@ -3103,7 +3139,14 @@ function getProviderIcon(provider: string): HTMLElement {
       empty.textContent = 'No hay modelos coincidentes';
       testButton.textContent = 'Probar generación';
     }
-    (header || menu).insertAdjacentElement(header ? 'afterend' : 'afterbegin', box);
+    // En Antigravity 2.42, el encabezado "Modelo" comparte fila con el botón de recarga ↻.
+    const headerRow =
+      header?.parentElement &&
+      header.parentElement !== menu &&
+      header.parentElement.querySelector('button, svg')
+        ? header.parentElement
+        : header;
+    (headerRow || menu).insertAdjacentElement(headerRow ? 'afterend' : 'afterbegin', box);
     box.after(empty);
     const displays = new Map<HTMLElement, { value: string; priority: string }>();
     // Aditivo: añade píldoras propias y oculta etiquetas nativas (new/notice) solo con una clase CSS.

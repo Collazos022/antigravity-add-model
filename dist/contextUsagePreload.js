@@ -19,10 +19,12 @@ window.addEventListener('DOMContentLoaded', () => {
             '[data-agy-context-toolbar]>[data-testid="model-selector-trigger"]{min-width:0;flex:0 1 auto}' +
             '[data-agy-context-ring]{border-radius:50%;transition:background .15s ease}' +
             '[data-agy-context-ring]:hover,[data-agy-context-ring]:focus-visible{background:rgba(255,255,255,.1);outline:none}' +
+            '[data-agy-context-ring][data-native-slot="true"]{width:28px!important;height:28px!important;cursor:pointer!important;background:rgba(255,255,255,.06);color:rgba(255,255,255,.9)}' +
+            '[data-agy-context-ring][data-native-slot="true"]:hover,[data-agy-context-ring][data-native-slot="true"]:focus-visible{background:rgba(255,255,255,.13)}' +
             '[data-agy-quota-ring]{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:rgba(255,255,255,.85);cursor:help;transition:background .15s ease,color .15s ease,opacity .15s ease}' +
             '[data-agy-quota-ring]:hover,[data-agy-quota-ring]:focus-visible{background:rgba(255,255,255,.1);outline:none}' +
             '[data-agy-quota-ring][data-state="external"],[data-agy-quota-ring][data-state="unavailable"]{opacity:.45}' +
-            '[data-agy-quota-tooltip]{position:fixed;z-index:2147483000;width:340px;max-width:calc(100vw - 24px);padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(28,28,30,.98);box-shadow:0 12px 36px rgba(0,0,0,.55);color:#e4e4e7;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;text-align:left;user-select:none}' +
+            '[data-agy-quota-tooltip]{position:fixed;z-index:2147483000;width:332px;max-width:calc(100vw - 24px);padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:14px;background:rgba(22,22,24,.98);box-shadow:0 14px 40px rgba(0,0,0,.6);color:#e4e4e7;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;text-align:left;user-select:none}' +
             '[data-agy-quota-tooltip][hidden]{display:none}' +
             '[data-agy-quota-tooltip] .agy-quota-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}' +
             '[data-agy-quota-tooltip] .agy-quota-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:700;color:#fff}' +
@@ -47,14 +49,40 @@ window.addEventListener('DOMContentLoaded', () => {
             '[data-agy-quota-tooltip] .agy-quota-account-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:600;color:#e4e4e7;margin-bottom:4px}' +
             '[data-agy-quota-tooltip] .agy-quota-account-state{font-weight:400;color:#a1a1aa}' +
             '[data-agy-quota-tooltip] .agy-quota-account-row{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#a1a1aa}' +
-            '[data-agy-quota-tooltip] .agy-quota-footer{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);font-size:10px;color:#a1a1aa}';
+            '[data-agy-quota-tooltip] .agy-quota-footer{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);font-size:10px;color:#a1a1aa}' +
+            '[data-agy-quota-tooltip] .agy-n242-kicker{font-size:12px;color:#a1a1aa;margin-bottom:8px}' +
+            '[data-agy-quota-tooltip] .agy-n242-metrics{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}' +
+            '[data-agy-quota-tooltip] .agy-n242-pct{font-size:13px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}' +
+            '[data-agy-quota-tooltip] .agy-n242-tokens{font-size:12px;color:#a1a1aa;font-variant-numeric:tabular-nums}' +
+            '[data-agy-quota-tooltip] .agy-n242-bar{display:flex;height:6px;width:100%;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:10px}' +
+            '[data-agy-quota-tooltip] .agy-n242-seg-in{background:#d4d4d8;height:100%}' +
+            '[data-agy-quota-tooltip] .agy-n242-seg-out{background:#71717a;height:100%}' +
+            '[data-agy-quota-tooltip] .agy-n242-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;font-size:12px;color:#e4e4e7}' +
+            '[data-agy-quota-tooltip] .agy-n242-item-left{display:flex;align-items:center;gap:8px;min-width:0}' +
+            '[data-agy-quota-tooltip] .agy-n242-dot{width:8px;height:8px;border-radius:50%;flex:none;box-sizing:border-box}' +
+            '[data-agy-quota-tooltip] .agy-n242-dot-in{background:#d4d4d8}' +
+            '[data-agy-quota-tooltip] .agy-n242-dot-out{background:#71717a}' +
+            '[data-agy-quota-tooltip] .agy-n242-dot-free{border:1.5px solid #71717a;background:transparent}' +
+            '[data-agy-quota-tooltip] .agy-n242-item-val{font-weight:600;color:#fff;font-variant-numeric:tabular-nums}' +
+            '[data-agy-quota-tooltip] .agy-n242-divider{height:1px;background:rgba(255,255,255,.08);margin:12px -14px}' +
+            '[data-agy-quota-tooltip] .agy-n242-prov{font-size:12px;font-weight:700;color:#fff;margin:8px 0 6px}' +
+            '[data-agy-quota-tooltip] .agy-n242-usage-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0}' +
+            '[data-agy-quota-tooltip] .agy-n242-usage-left{min-width:0;flex:1}' +
+            '[data-agy-quota-tooltip] .agy-n242-usage-label{font-size:12px;color:#a1a1aa}' +
+            '[data-agy-quota-tooltip] .agy-n242-usage-sub{font-size:11px;color:#71717a;margin-top:2px}' +
+            '[data-agy-quota-tooltip] .agy-n242-usage-right{display:flex;align-items:center;gap:8px;flex:none;font-size:12px;color:#d4d4d8;font-variant-numeric:tabular-nums}' +
+            '[data-agy-quota-tooltip] .agy-n242-ring{width:20px;height:20px;flex:none}';
     document.head.append(style);
     const limits = new Map();
     let stopped = false;
     let debounce;
     let customNames = [];
+    let customModels = [];
     let namesAt = 0;
     let namesPending = false;
+    let providerLimits = {};
+    let limitsAt = 0;
+    let limitsPending = false;
     const quotaCache = new Map();
     const quotaPending = new Map();
     let tooltip;
@@ -240,7 +268,7 @@ window.addEventListener('DOMContentLoaded', () => {
         state.quota = data;
         state.quotaKey = key;
         state.quotaAt = Date.now();
-        renderQuota(state);
+        render(state);
     }
     const toneStroke = {
         ok: '#10b981',
@@ -255,6 +283,86 @@ window.addEventListener('DOMContentLoaded', () => {
             : `<circle cx="12" cy="12" r="9" fill="none" stroke="${stroke || 'currentColor'}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="56.55" stroke-dashoffset="${(56.55 * (1 - filled)).toFixed(2)}" transform="rotate(-90 12 12)"/>`;
         const size = glyph.length >= 4 ? 6.5 : glyph.length === 3 ? 7.5 : glyph.length === 2 ? 8.5 : 10;
         return `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2" opacity=".2"/>${arc}<text x="12" y="${(12 + size * 0.36).toFixed(1)}" text-anchor="middle" font-size="${size}" font-weight="700" fill="currentColor">${glyph}</text></svg>`;
+    }
+    // Anillo minimalista idéntico al botón nativo de Antigravity 2.42 (sin texto central).
+    function nativeRingSvg(fraction) {
+        const filled = typeof fraction === 'number' ? Math.max(0, Math.min(1, fraction)) : 0;
+        const r = 7.5;
+        const c = 2 * Math.PI * r;
+        const stroke = filled >= 0.9 ? '#ef4444' : filled >= 0.75 ? '#f59e0b' : 'currentColor';
+        const arc = filled > 0
+            ? `<circle cx="10" cy="10" r="${r}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - filled)).toFixed(2)}" transform="rotate(-90 10 10)"/>`
+            : '';
+        return `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="${r}" fill="none" stroke="currentColor" stroke-width="2" opacity=".22"/>${arc}</svg>`;
+    }
+    function usageCircleSvg(percent, tone) {
+        const r = 7.2;
+        const c = 2 * Math.PI * r;
+        const stroke = tone === 'critical' ? '#ef4444' : tone === 'warn' ? '#f59e0b' : tone === 'ok' ? '#4ade80' : '#71717a';
+        const arc = percent !== null
+            ? `<circle cx="10" cy="10" r="${r}" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - Math.max(0, Math.min(100, percent)) / 100)).toFixed(2)}" transform="rotate(-90 10 10)"/>`
+            : '';
+        return `<svg class="agy-n242-ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="${r}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="2.1"/>${arc}</svg>`;
+    }
+    function formatCompactTokens(value) {
+        if (!Number.isFinite(value) || value < 0)
+            return '0';
+        if (value >= 1000000) {
+            const m = value / 1000000;
+            return `${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
+        }
+        if (value >= 1000) {
+            const k = value / 1000;
+            return `${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}K`;
+        }
+        return String(Math.round(value));
+    }
+    function findCustomModel(modelName) {
+        const clean = modelName.trim().toLowerCase();
+        if (!clean)
+            return undefined;
+        return customModels.find((m) => {
+            const disp = (m.displayName || '').trim().toLowerCase();
+            const name = (m.name || '').trim().toLowerCase();
+            return (disp && (clean === disp || clean.startsWith(`${disp} (`))) ||
+                (name && (clean === name || clean.startsWith(`${name} (`)));
+        });
+    }
+    function isExternalModel(state) {
+        if (state.quota?.kind === 'external')
+            return true;
+        return Boolean(findCustomModel(state.target.modelName));
+    }
+    function refreshProviderLimits() {
+        if (stopped || limitsPending || Date.now() - limitsAt < 30000)
+            return;
+        limitsAt = Date.now();
+        limitsPending = true;
+        void electron_1.ipcRenderer
+            .invoke('storage:get-diagnostics')
+            .then((diag) => {
+            if (diag?.providerLimits && typeof diag.providerLimits === 'object') {
+                providerLimits = diag.providerLimits;
+                for (const state of states.values()) {
+                    if (tooltipOwner === state.ring)
+                        renderTooltip(state);
+                }
+            }
+        })
+            .catch(() => { })
+            .finally(() => {
+            limitsPending = false;
+        });
+    }
+    function restoreHiddenNative(state) {
+        if (state.hiddenNative) {
+            if (state.hiddenNative.dataset.agyHiddenNative === '1') {
+                state.hiddenNative.style.display = state.hiddenNative.dataset.agyPrevDisplay || '';
+                delete state.hiddenNative.dataset.agyHiddenNative;
+                delete state.hiddenNative.dataset.agyPrevDisplay;
+            }
+            state.hiddenNative = undefined;
+        }
     }
     function renderQuotaRing(button, quotaState, id, glyph, value) {
         const measured = quotaState === 'native' || quotaState === 'pool';
@@ -278,9 +386,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     function renderQuota(state) {
         const { ring, five, weekly } = state;
-        if (!ring.isConnected) {
+        // En Antigravity 2.42 (slot nativo derecho), nunca duplicamos las esferas legacy 5h/W.
+        if (!ring.isConnected || ring.dataset.nativeSlot === 'true') {
             five.remove();
             weekly.remove();
+            if (tooltipOwner === ring)
+                renderTooltip(state);
             return;
         }
         if (ring.nextElementSibling !== five)
@@ -386,10 +497,128 @@ window.addEventListener('DOMContentLoaded', () => {
             block.append(make('div', 'agy-quota-detail', `Contexto ${measured.toLowerCase()}`));
         container.append(block);
     }
+    function renderNativeReplicaTooltip(state) {
+        if (!tooltip)
+            return;
+        const usage = state.usage;
+        const modelMeta = findCustomModel(state.target.modelName);
+        const counted = (usage?.source === 'measured' || usage?.source === 'estimated') &&
+            typeof usage.currentTokens === 'number' &&
+            Number.isFinite(usage.currentTokens);
+        const count = counted ? Math.max(0, usage.currentTokens) : 0;
+        const limit = usage?.maxTokens && usage.maxTokens > 0
+            ? usage.maxTokens
+            : modelMeta?.contextWindow && modelMeta.contextWindow > 0
+                ? modelMeta.contextWindow
+                : 128000;
+        const fraction = counted && limit > 0 ? Math.max(0, Math.min(1, count / limit)) : 0;
+        const pct = Math.round(fraction * 100);
+        tooltip.append(make('div', 'agy-n242-kicker', 'Ventana de contexto'));
+        const metrics = make('div', 'agy-n242-metrics');
+        metrics.append(make('span', 'agy-n242-pct', counted ? `${pct}% usado` : 'Sin datos'), make('span', 'agy-n242-tokens', counted ? `${formatCompactTokens(count)} de ${formatCompactTokens(limit)} tokens` : `Límite ${formatCompactTokens(limit)}`));
+        tooltip.append(metrics);
+        const promptAndCache = usage?.source === 'measured'
+            ? Math.max(0, (usage.promptTokens || 0) + (usage.cachedTokens || 0))
+            : 0;
+        const outAndThink = usage?.source === 'measured'
+            ? Math.max(0, (usage.outputTokens || 0) + (usage.thinkingTokens || 0))
+            : 0;
+        const primaryTokens = usage?.source === 'measured' && promptAndCache > 0 ? promptAndCache : count;
+        const secondaryTokens = usage?.source === 'measured' ? outAndThink : 0;
+        const freeTokens = Math.max(0, limit - Math.min(limit, count));
+        const bar = make('div', 'agy-n242-bar');
+        if (counted && limit > 0) {
+            const segIn = make('div', 'agy-n242-seg-in');
+            segIn.style.width = `${Math.min(100, (primaryTokens / limit) * 100).toFixed(2)}%`;
+            const segOut = make('div', 'agy-n242-seg-out');
+            segOut.style.width = `${Math.min(100, (secondaryTokens / limit) * 100).toFixed(2)}%`;
+            bar.append(segIn, segOut);
+        }
+        tooltip.append(bar);
+        const addBreakdownRow = (dotClass, label, valText) => {
+            const row = make('div', 'agy-n242-item');
+            const left = make('span', 'agy-n242-item-left');
+            left.append(make('span', `agy-n242-dot ${dotClass}`), make('span', '', label));
+            row.append(left, make('span', 'agy-n242-item-val', valText));
+            tooltip.append(row);
+        };
+        if (usage?.source === 'measured') {
+            addBreakdownRow('agy-n242-dot-in', 'Entrada y caché', formatCompactTokens(primaryTokens));
+            addBreakdownRow('agy-n242-dot-out', 'Salida y razonamiento', formatCompactTokens(secondaryTokens));
+        }
+        else {
+            addBreakdownRow('agy-n242-dot-in', 'Conversación (estimado)', counted ? formatCompactTokens(count) : '—');
+        }
+        addBreakdownRow('agy-n242-dot-free', 'Libre', formatCompactTokens(freeTokens));
+        tooltip.append(make('div', 'agy-n242-divider'));
+        tooltip.append(make('div', 'agy-n242-kicker', 'Uso'));
+        const providerKey = (modelMeta?.provider || 'external').toLowerCase();
+        const localProviders = new Set(['ollama', 'lmstudio', 'llamacpp', 'vllm', 'localai', 'tabby', 'textgen', 'litellm', 'aphrodite']);
+        const providerTitle = providerKey === 'opencode'
+            ? 'OpenCode'
+            : providerKey === 'openrouter'
+                ? 'OpenRouter'
+                : providerKey === 'ollama'
+                    ? 'Ollama (Local)'
+                    : providerKey === 'external'
+                        ? state.target.modelName || 'Modelo externo'
+                        : providerKey.charAt(0).toUpperCase() + providerKey.slice(1);
+        tooltip.append(make('div', 'agy-n242-prov', providerTitle));
+        const snap = providerLimits[providerKey];
+        const row = make('div', 'agy-n242-usage-row');
+        const left = make('div', 'agy-n242-usage-left');
+        const right = make('div', 'agy-n242-usage-right');
+        if (localProviders.has(providerKey)) {
+            left.append(make('div', 'agy-n242-usage-label', 'Ejecución local (GPU/RAM)'), make('div', 'agy-n242-usage-sub', snap?.requestsUsed ? `${snap.requestsUsed} solicitudes en esta sesión` : 'Sin cuota externa'));
+            right.append(make('span', '', 'Local'));
+            right.insertAdjacentHTML('beforeend', usageCircleSvg(100, 'ok'));
+        }
+        else if (snap && snap.rateLimited) {
+            const eta = snap.resetAt ? resetText({ resetAt: snap.resetAt }) : 'Límite alcanzado (HTTP 429)';
+            left.append(make('div', 'agy-n242-usage-label', 'Límite del proveedor'), make('div', 'agy-n242-usage-sub', eta));
+            right.append(make('span', '', '0% restante'));
+            right.insertAdjacentHTML('beforeend', usageCircleSvg(0, 'critical'));
+        }
+        else if (snap && snap.limitRequests && snap.remainingRequests !== undefined) {
+            const remPct = Math.round((snap.remainingRequests / snap.limitRequests) * 100);
+            const tone = remPct <= 10 ? 'critical' : remPct <= 25 ? 'warn' : 'ok';
+            const sub = snap.resetAt
+                ? resetText({ resetAt: snap.resetAt })
+                : `${snap.remainingRequests}/${snap.limitRequests} solicitudes`;
+            left.append(make('div', 'agy-n242-usage-label', 'Límite de solicitudes'), make('div', 'agy-n242-usage-sub', sub));
+            right.append(make('span', '', `${remPct}% restante`));
+            right.insertAdjacentHTML('beforeend', usageCircleSvg(remPct, tone));
+        }
+        else if (snap && snap.limitTokens && snap.remainingTokens !== undefined) {
+            const remPct = Math.round((snap.remainingTokens / snap.limitTokens) * 100);
+            const tone = remPct <= 10 ? 'critical' : remPct <= 25 ? 'warn' : 'ok';
+            const sub = snap.resetAt ? resetText({ resetAt: snap.resetAt }) : 'Reportado por el proveedor';
+            left.append(make('div', 'agy-n242-usage-label', 'Límite de tokens'), make('div', 'agy-n242-usage-sub', sub));
+            right.append(make('span', '', `${remPct}% restante`));
+            right.insertAdjacentHTML('beforeend', usageCircleSvg(remPct, tone));
+        }
+        else {
+            const reqs = snap?.requestsUsed || 0;
+            const sub = snap?.rateLimitHits
+                ? `${snap.rateLimitHits} bloqueos 429 · ${reqs} reqs`
+                : reqs > 0
+                    ? `${reqs} reqs en sesión · sin cabecera de cuota`
+                    : 'No consume cuota Gemini · medido al consultar';
+            left.append(make('div', 'agy-n242-usage-label', 'Límite del proveedor'), make('div', 'agy-n242-usage-sub', sub));
+            right.append(make('span', '', '—'));
+            right.insertAdjacentHTML('beforeend', usageCircleSvg(null, 'none'));
+        }
+        row.append(left, right);
+        tooltip.append(row);
+    }
     function renderTooltip(state) {
         if (!tooltip || tooltip.hidden)
             return;
         tooltip.replaceChildren();
+        if (state.ring.dataset.nativeSlot === 'true') {
+            renderNativeReplicaTooltip(state);
+            return;
+        }
         const quota = state.quota;
         const model = state.target.modelName || 'Modelo actual';
         const head = make('div', 'agy-quota-head');
@@ -522,6 +751,49 @@ window.addEventListener('DOMContentLoaded', () => {
         }
         return undefined;
     }
+    function findNativeContextIndicator(scope, trigger) {
+        const candidates = Array.from(scope.querySelectorAll('button, [role="button"]')).filter((node) => {
+            if (node === trigger ||
+                node.hasAttribute('data-agy-context-ring') ||
+                node.hasAttribute('data-agy-quota-ring') ||
+                node.closest('[data-agy-quota-tooltip]'))
+                return false;
+            // Si lo ocultamos nosotros por modelo externo, sigue siendo el indicador nativo de este composer.
+            if (node.dataset.agyHiddenNative === '1')
+                return true;
+            return visible(node);
+        });
+        const byAttr = candidates.find((node) => {
+            const testId = (node.getAttribute('data-testid') || '').toLowerCase();
+            const label = (node.getAttribute('aria-label') || '').toLowerCase();
+            const title = (node.getAttribute('title') || '').toLowerCase();
+            if (/context|quota|usage/.test(testId))
+                return true;
+            if (/(?:context\s*window|ventana\s*de\s*contexto|context\s*(?:and|y)\s*quota|indicador\s*de\s*contexto|token\s*usage|uso\s*de\s*contexto)/i.test(`${label} ${title}`))
+                return true;
+            return false;
+        });
+        if (byAttr)
+            return byAttr;
+        // Heurística estructural de Antigravity 2.42: botón circular con SVG <circle> sin texto,
+        // ubicado junto al botón de permisos (Turbo/Review) o antes del botón de voz/enviar.
+        return candidates.find((node) => {
+            if (text(node).length > 4)
+                return false;
+            const svg = node.querySelector('svg');
+            if (!svg || !svg.querySelector('circle'))
+                return false;
+            const parent = node.parentElement;
+            if (!parent)
+                return false;
+            const siblings = Array.from(parent.children).filter((el) => el !== node && !el.hasAttribute('data-agy-context-ring'));
+            return siblings.some((sib) => {
+                const sibLabel = (sib.getAttribute('aria-label') || '').toLowerCase();
+                const sibText = (sib.textContent || '').trim().toLowerCase();
+                return (/send|enviar|voice|voz|mic|microphone|micrófono|permission|permiso|turbo|review|plan/.test(`${sibLabel} ${sibText}`) || sib.getAttribute('type') === 'submit');
+            });
+        });
+    }
     function readTarget(composer) {
         if (!composer.isConnected || !visible(composer))
             return undefined;
@@ -556,6 +828,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const modelName = text(trigger);
         if (!modelName)
             return undefined;
+        const nativeIndicator = findNativeContextIndicator(scope, trigger);
         let conversationId = conversationIdentity(composer) || conversationIdentity(trigger);
         const panel = composer.closest('[data-testid="conversation-view"], [data-testid="cascade-view"], [data-conversation-id], [data-cascade-id]');
         if (!conversationId && panel)
@@ -565,10 +838,23 @@ window.addEventListener('DOMContentLoaded', () => {
             const route = `${window.location.pathname} ${window.location.hash}`;
             conversationId = idFrom(route.match(/(?:\/c\/|\/conversation\/)([a-f0-9-]{36})(?:[/?#\s]|$)/i)?.[1]);
         }
-        return { trigger, modelName, conversationId, key: `${conversationId || ''}\n${modelName}` };
+        return { trigger, nativeIndicator, modelName, conversationId, key: `${conversationId || ''}\n${modelName}` };
     }
     function render(state) {
         const { usage, target, ring } = state;
+        const nativeIndicator = target.nativeIndicator;
+        const external = isExternalModel(state);
+        // Antigravity 2.42+: si el medidor nativo existe y el modelo es nativo, dejamos lo nativo tal cual.
+        if (nativeIndicator && !external) {
+            restoreHiddenNative(state);
+            delete ring.dataset.nativeSlot;
+            if (tooltipOwner === ring || tooltipOwner === state.five || tooltipOwner === state.weekly)
+                hideQuotaTooltip();
+            ring.remove();
+            state.five.remove();
+            state.weekly.remove();
+            return;
+        }
         const measured = usage?.source === 'measured' && typeof usage.currentTokens === 'number' && Number.isFinite(usage.currentTokens);
         const estimated = usage?.source === 'estimated' && typeof usage.currentTokens === 'number' && Number.isFinite(usage.currentTokens);
         const counted = measured || estimated;
@@ -601,6 +887,28 @@ window.addEventListener('DOMContentLoaded', () => {
             ring.removeAttribute('title');
         if (ring.getAttribute('aria-label') !== description)
             ring.setAttribute('aria-label', description);
+        if (nativeIndicator && external) {
+            // Misma posición y estética que el medidor nativo de 2.42, adaptado al modelo externo.
+            if (state.hiddenNative && state.hiddenNative !== nativeIndicator)
+                restoreHiddenNative(state);
+            if (nativeIndicator.dataset.agyHiddenNative !== '1') {
+                nativeIndicator.dataset.agyPrevDisplay = nativeIndicator.style.display || '';
+                nativeIndicator.dataset.agyHiddenNative = '1';
+                nativeIndicator.style.display = 'none';
+            }
+            state.hiddenNative = nativeIndicator;
+            ring.dataset.nativeSlot = 'true';
+            const svg = nativeRingSvg(fraction);
+            if (ring.innerHTML !== svg)
+                ring.innerHTML = svg;
+            if (nativeIndicator.nextElementSibling !== ring)
+                nativeIndicator.insertAdjacentElement('afterend', ring);
+            refreshProviderLimits();
+            renderQuota(state);
+            return;
+        }
+        restoreHiddenNative(state);
+        delete ring.dataset.nativeSlot;
         const glyph = fraction === undefined ? '—' : String(Math.round(fraction * 100));
         const svg = ringSvg(glyph, fraction);
         if (ring.innerHTML !== svg)
@@ -688,8 +996,9 @@ window.addEventListener('DOMContentLoaded', () => {
             namesAt = Date.now();
             namesPending = true;
             void electron_1.ipcRenderer.invoke('storage:get-custom-models').then((models) => {
-                customNames = Array.isArray(models) ? models.flatMap((model) => [model.displayName, model.name])
-                    .filter((name) => typeof name === 'string').map((name) => name.toLowerCase()) : [];
+                customModels = Array.isArray(models) ? models : [];
+                customNames = customModels.flatMap((model) => [model.displayName, model.name])
+                    .filter((name) => typeof name === 'string').map((name) => name.toLowerCase());
                 schedule();
             }).catch(() => { }).finally(() => { namesPending = false; });
         }
@@ -708,6 +1017,7 @@ window.addEventListener('DOMContentLoaded', () => {
             if (!targets.has(composer)) {
                 if (tooltipOwner === state.ring || tooltipOwner === state.five || tooltipOwner === state.weekly)
                     hideQuotaTooltip();
+                restoreHiddenNative(state);
                 state.ring.remove();
                 state.five.remove();
                 state.weekly.remove();
@@ -738,6 +1048,14 @@ window.addEventListener('DOMContentLoaded', () => {
                 ring.addEventListener('click', (event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    if (ring.dataset.nativeSlot === 'true') {
+                        if (tooltipOwner === ring)
+                            hideQuotaTooltip();
+                        else {
+                            refreshProviderLimits();
+                            showQuotaTooltip(ownState, ring);
+                        }
+                    }
                     ownState.discover = !ownState.usage?.maxTokens;
                     void request(ownState, true);
                 });
@@ -832,6 +1150,7 @@ window.addEventListener('DOMContentLoaded', () => {
         tooltip?.remove();
         tooltip = undefined;
         for (const state of states.values()) {
+            restoreHiddenNative(state);
             state.ring.remove();
             state.five.remove();
             state.weekly.remove();
