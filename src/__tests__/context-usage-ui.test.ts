@@ -464,5 +464,24 @@ describe('reactive context ring', () => {
     expect(f.ring().dataset.nativeSlot).toBe('true');
     expect(voiceBtn.nextElementSibling).toBe(f.ring());
   });
+
+  it('never renders legacy spheres in a fresh 2.42 new chat with a native model before native indicator appears', async () => {
+    const freshNewChat242 =
+      '<div data-testid="agent-input-box"><textarea></textarea>' +
+      '<div class="left-controls">' +
+      '<button id="add-ctx" aria-label="Agregar contexto">+</button>' +
+      '<button data-testid="model-selector-trigger">Gemini Neon Medio</button>' +
+      '</div>' +
+      '<div class="right-controls">' +
+      '<button aria-label="Permisos del agente">Turbo</button>' +
+      '<button id="voice-btn" aria-label="Grabar audio"></button>' +
+      '<button type="submit" aria-label="Enviar"></button>' +
+      '</div></div>';
+    const f = await fixture(freshNewChat242, '/', { kind: 'native', fiveHour: { remaining: 0.9 } });
+    await settle();
+    expect(f.ring()).toBeNull();
+    expect(f.five()).toBeNull();
+    expect(f.weekly()).toBeNull();
+  });
 });
 

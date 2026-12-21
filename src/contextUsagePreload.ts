@@ -31,6 +31,7 @@ window.addEventListener('DOMContentLoaded', () => {
     trigger: HTMLElement;
     nativeIndicator?: HTMLElement;
     voiceButton?: HTMLElement;
+    modern242: boolean;
     conversationId?: string;
     modelName: string;
     key: string;
@@ -869,9 +870,53 @@ window.addEventListener('DOMContentLoaded', () => {
         return false;
       return true;
     });
-    return candidates.find((node) => {
+    const byMeta = candidates.find((node) => {
       const meta = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${node.getAttribute('title') || ''}`;
-      return /\b(voice|voz|mic|microphone|micrófono|dictat\w*|record|grabar|audio)\b/i.test(meta);
+      return /\b(voice|voz|mic|microphone|micrófono|dictat\w*|dictar|record|grabar|audio|speech|hablar)\b/i.test(meta);
+    });
+    if (byMeta) return byMeta;
+    // Fallback estructural 2.42: botón de icono (sin <circle> ni etiqueta de contexto/cuota) junto a Turbo/Permisos.
+    const permBtn = candidates.find((node) => /\b(turbo|permission|permiso|review)\b/i.test(`${node.getAttribute('aria-label') || ''} ${text(node)}`));
+    if (permBtn?.parentElement) {
+      const rightSiblings = Array.from(permBtn.parentElement.querySelectorAll<HTMLElement>('button, [role="button"]')).filter(
+        (el) => {
+          if (
+            el === permBtn ||
+            el === trigger ||
+            !visible(el) ||
+            el.hasAttribute('data-agy-context-ring') ||
+            el.hasAttribute('data-agy-quota-ring') ||
+            !Boolean(permBtn.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+          )
+            return false;
+          const m = `${el.getAttribute('data-testid') || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`;
+          if (/(?:context|contexto|quota|cuota|usage|uso)/i.test(m)) return false;
+          if (el.querySelector('svg circle')) return false;
+          return true;
+        },
+      );
+      if (rightSiblings.length >= 2) return rightSiblings[0];
+    }
+    return undefined;
+  }
+
+  function hasModern242Controls(
+    scope: HTMLElement,
+    trigger: HTMLElement,
+    voiceButton?: HTMLElement,
+    nativeIndicator?: HTMLElement,
+  ): boolean {
+    if (nativeIndicator || voiceButton) return true;
+    return Array.from(scope.querySelectorAll<HTMLElement>('button, [role="button"]')).some((node) => {
+      if (
+        node === trigger ||
+        node.hasAttribute('data-agy-context-ring') ||
+        node.hasAttribute('data-agy-quota-ring') ||
+        !visible(node)
+      )
+        return false;
+      const meta = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${node.getAttribute('title') || ''} ${text(node)}`;
+      return /\b(turbo|permission|permiso|review|send|enviar|voice|voz|mic|micrófono|dictar|grabar)\b/i.test(meta) || node.getAttribute('type') === 'submit';
     });
   }
 
@@ -972,6 +1017,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!modelName) return undefined;
     const voiceButton = findVoiceButton(scope, trigger);
     const nativeIndicator = findNativeContextIndicator(scope, trigger, voiceButton);
+    const modern242 = hasModern242Controls(scope, trigger, voiceButton, nativeIndicator);
     let conversationId = conversationIdentity(composer) || conversationIdentity(trigger);
     const panel = composer.closest<HTMLElement>('[data-testid="conversation-view"], [data-testid="cascade-view"], [data-conversation-id], [data-cascade-id]');
     if (!conversationId && panel) conversationId = conversationIdentity(panel);
@@ -980,7 +1026,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const route = `${window.location.pathname} ${window.location.hash}`;
       conversationId = idFrom(route.match(/(?:\/c\/|\/conversation\/)([a-f0-9-]{36})(?:[/?#\s]|$)/i)?.[1]);
     }
-    return { trigger, nativeIndicator, voiceButton, modelName, conversationId, key: `${conversationId || ''}\n${modelName}` };
+    return { trigger, nativeIndicator, voiceButton, modern242, modelName, conversationId, key: `${conversationId || ''}\n${modelName}` };
   }
 
   function render(state: State): void {
@@ -988,8 +1034,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const nativeIndicator = target.nativeIndicator;
     const external = isExternalModel(state);
 
-    // Antigravity 2.42+: si el medidor nativo existe y el modelo es nativo, dejamos lo nativo tal cual.
-    if (nativeIndicator && !external) {
+    // Antigravity 2.42+: en modelos nativos (incluidos chats nuevos donde el indicador nativo aún no aparece),
+    // nunca inyectamos las 3 esferas antiguas (—, 5, W).
+    if (target.modern242 && !external) {
       restoreHiddenNative(state);
       delete ring.dataset.nativeSlot;
       if (tooltipOwner === ring || tooltipOwner === state.five || tooltipOwner === state.weekly) hideQuotaTooltip();
