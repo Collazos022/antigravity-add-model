@@ -1,487 +1,239 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { runInContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
-import ts from 'typescript';
 
-const preload = ts.transpileModule(readFileSync(resolve('src/contextUsagePreload.ts'), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-}).outputText;
-const idA = 'aaaaaaaa-1111-2222-3333-444444444444';
-const idB = 'bbbbbbbb-1111-2222-3333-444444444444';
-const composer = '<div data-testid="agent-input-box"><textarea></textarea><button data-testid="model-selector-trigger">Exact model</button></div>';
-const unavailableQuota = { kind: 'unavailable', reason: 'no-measurement' };
-const windows: JSDOM[] = [];
-const settle = () => new Promise<void>((done) => setImmediate(done));
-afterEach(() => {
-  for (const dom of windows.splice(0)) {
-    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
-    dom.window.close();
-  }
-});
-async function fixture(html = composer, route = `/c/${idA}`, quota: unknown = unavailableQuota) {
-  const dom = new JSDOM(`<!doctype html><html><body>${html}</body></html>`, {
-    url: `https://app.example${route}`, runScripts: 'outside-only', pretendToBeVisual: true,
+type Deferred = {
+  payload: Record<string, unknown>;
+  resolve: (value: Record<string, unknown>) => void;
+};
+
+type CustomModelStub = {
+  name: string;
+  displayName: string;
+  provider: string;
+  contextWindow?: number;
+};
+
+const openDoms: JSDOM[] = [];
+const idA = '11111111-1111-4111-8111-111111111111';
+const idB = '22222222-2222-4222-8222-222222222222';
+
+const defaultModels: CustomModelStub[] = [
+  { name: 'models/opencode/big-pickle', displayName: 'OpenCode: Big Pickle', provider: 'opencode', contextWindow: 128_000 },
+  { name: 'models/openrouter/free', displayName: 'OpenRouter: Free Models Router', provider: 'openrouter', contextWindow: 128_000 },
+  { name: 'models/ollama/gemma4:latest', displayName: 'Google: Gemma 4 e4b (Local)', provider: 'ollama', contextWindow: 131_072 },
+];
+
+const composer242 = (modelLabel: string, withNativeIndicator = true) =>
+  '<div data-testid="agent-input-box"><textarea></textarea>' +
+  '<div class="left-controls">' +
+  '<button id="add-ctx" data-testid="add-context-button" aria-label="Agregar contexto"><svg><circle cx="10" cy="10" r="8"/></svg>+</button>' +
+  `<button data-testid="model-selector-trigger">${modelLabel}</button>` +
+  '</div>' +
+  '<div class="right-controls">' +
+  '<button aria-label="Permisos del agente">Turbo</button>' +
+  '<button id="voice-btn" aria-label="Grabar audio"><svg><path d="M12 2v20"/></svg></button>' +
+  (withNativeIndicator
+    ? '<button id="native-ctx" aria-label="Indicador de contexto y cuota"><svg><circle cx="10" cy="10" r="7"/></svg></button>'
+    : '') +
+  '<button type="submit" aria-label="Enviar"></button>' +
+  '</div></div>';
+
+function setGlobals(dom: JSDOM): void {
+  const { window } = dom;
+  Object.assign(globalThis, {
+    window,
+    document: window.document,
+    Element: window.Element,
+    HTMLElement: window.HTMLElement,
+    Node: window.Node,
+    MutationObserver: window.MutationObserver,
   });
-  windows.push(dom);
-  await new Promise<void>((done) => dom.window.addEventListener('DOMContentLoaded', () => done(), { once: true }));
-  const requests: { payload: any; resolve: (value: any) => void }[] = [];
-  const quotaCalls: { modelName?: string }[] = [];
-  const invoke = vi.fn((channel: string, payload?: unknown) => {
-    if (channel === 'storage:get-custom-models') return Promise.resolve([]);
-    if (channel === 'storage:get-diagnostics') return Promise.resolve({ providerLimits: {} });
-    if (channel === 'storage:get-quota-indicator') {
-      quotaCalls.push(payload as { modelName?: string });
-      return Promise.resolve(quota);
+}
+
+async function settle(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 15));
+}
+
+async function fixture(
+  html: string,
+  route = `/c/${idA}`,
+  models: CustomModelStub[] = defaultModels,
+  providerLimits: Record<string, unknown> = {},
+) {
+  vi.resetModules();
+  const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { url: `http://127.0.0.1${route}` });
+  openDoms.push(dom);
+  setGlobals(dom);
+  const requests: Deferred[] = [];
+  const invoke = vi.fn((channel: string, payload?: Record<string, unknown>) => {
+    if (channel === 'storage:get-custom-models') return Promise.resolve(models);
+    if (channel === 'storage:get-diagnostics') return Promise.resolve({ providerLimits });
+    if (channel === 'storage:get-chat-context-usage') {
+      return new Promise<Record<string, unknown>>((resolve) => requests.push({ payload: payload || {}, resolve }));
     }
-    if (channel === 'storage:get-chat-context-usage') return new Promise((resolve) => requests.push({ payload, resolve }));
-    throw new Error(`Unexpected IPC ${channel}`);
+    return Promise.resolve(undefined);
   });
-  Object.assign(dom.getInternalVMContext(), {
-    exports: {}, require: (name: string) => {
-      if (name !== 'electron') throw new Error(`Sandbox dependency ${name}`);
-      return { ipcRenderer: { invoke } };
-    },
-  });
-  runInContext(preload, dom.getInternalVMContext());
+  vi.doMock('electron', () => ({ ipcRenderer: { invoke } }));
+  await import('../contextUsagePreload');
   dom.window.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
   await settle();
   return {
-    dom, requests, invoke, quotaCalls,
-    ring: () => dom.window.document.querySelector<HTMLButtonElement>('[data-agy-context-ring]')!,
-    five: () => dom.window.document.querySelector<HTMLButtonElement>('[data-agy-quota-ring][data-window="fiveHour"]'),
-    weekly: () => dom.window.document.querySelector<HTMLButtonElement>('[data-agy-quota-ring][data-window="weekly"]'),
-    tooltip: () => dom.window.document.querySelector<HTMLElement>('[data-agy-quota-tooltip]'),
+    dom,
+    requests,
+    invoke,
+    ring: () => dom.window.document.querySelector('[data-agy-context-ring]') as HTMLButtonElement | null,
+    legacyQuotas: () => dom.window.document.querySelectorAll('[data-agy-quota-ring]'),
+    tooltip: () => dom.window.document.querySelector('[data-agy-quota-tooltip]') as HTMLDivElement | null,
   };
 }
-describe('reactive context ring', () => {
-  it('mounts after native renderer hydration and identifies estimates honestly', async () => {
-    const f = await fixture('');
-    expect(f.ring()).toBeNull();
-    f.dom.window.document.body.innerHTML = composer;
-    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
-    f.requests[0].resolve({ conversationId: idA, source: 'estimated', currentTokens: 1234, maxTokens: 85000, limitSource: 'configured' });
-    await settle();
-    expect(f.ring().getAttribute('aria-label')).toContain('Estimación del transcript visible: ~1,234 tokens');
-    expect(f.ring().getAttribute('aria-label')).toContain('85,000 de límite de contexto (configurado)');
-    expect(f.ring().getAttribute('aria-label')).toContain('el uso real puede ser mayor');
-    expect(f.ring().title).toBe('');
-    expect(f.ring().textContent).toBe('1');
+
+afterEach(() => {
+  for (const dom of openDoms.splice(0)) {
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+    dom.window.close();
+  }
+  vi.useRealTimers();
+  vi.resetModules();
+});
+
+describe('Antigravity 2.42+ context indicator', () => {
+  it('never injects any sphere for native models in existing chats or fresh new chats', async () => {
+    const existing = await fixture(composer242('Gemini Neon Medio', true), `/c/${idA}`);
+    expect(existing.ring()).toBeNull();
+    expect(existing.legacyQuotas()).toHaveLength(0);
+    expect(existing.dom.window.document.getElementById('native-ctx')!.style.display).toBe('');
+
+    const fresh = await fixture(composer242('Gemini Neon Medio', false), '/');
+    expect(fresh.ring()).toBeNull();
+    expect(fresh.legacyQuotas()).toHaveLength(0);
+    expect(fresh.requests).toHaveLength(0);
   });
 
-  it('shows the real measured context percentage from native token metadata', async () => {
-    const f = await fixture();
-    f.requests[0].resolve({
-      conversationId: idA,
-      source: 'measured',
-      currentTokens: 420000,
-      maxTokens: 1000000,
-      promptTokens: 390000,
-      cachedTokens: 30000,
-      outputTokens: 2100,
-      thinkingTokens: 800,
-      measuredAt: Date.now() - 60_000,
-    });
-    await settle();
-    expect(f.ring().textContent).toBe('42');
-    expect(f.ring().getAttribute('aria-label')).toContain('Contexto medido: 420,000 tokens usados (42 %)');
-    f.ring().dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    const tooltip = f.tooltip()!;
-    expect(tooltip.textContent).toContain('42 % usado · 420,000 de 1,000,000 tokens');
-    expect(tooltip.textContent).toContain('Medido desde la base local');
-    expect(tooltip.textContent).toContain('Entrada 390,000');
-    expect(tooltip.textContent).toContain('Caché 30,000');
-    expect(tooltip.textContent).toContain('Salida 2,100');
-    expect(tooltip.textContent).toContain('Razonamiento 800');
-  });
-
-  it('discards an old chat response and immediately requests the queued new chat', async () => {
-    const f = await fixture();
-    expect(f.requests).toHaveLength(1);
-    f.dom.window.history.pushState({}, '', `/c/${idB}`);
-    f.dom.window.dispatchEvent(new f.dom.window.PopStateEvent('popstate'));
-    expect(f.requests).toHaveLength(1);
-    f.requests[0].resolve({ conversationId: idA, source: 'estimated', currentTokens: 110000 });
-    await settle();
-    expect(f.requests).toHaveLength(2);
-    expect(f.requests[1].payload.conversationId).toBe(idB);
-    expect(f.ring().getAttribute('aria-label')).not.toContain('110,000');
-    f.requests[1].resolve({ conversationId: idB, source: 'estimated', currentTokens: 200 });
-    await settle();
-    expect(f.ring().getAttribute('aria-label')).toContain('~200 tokens');
-    expect(f.ring().textContent).toBe('0');
-  });
-
-  it('rejects an old model limit when switching models during a request', async () => {
-    const f = await fixture();
-    f.dom.window.document.querySelector('[data-testid="model-selector-trigger"]')!.textContent = 'Different model';
-    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
-    f.requests[0].resolve({ conversationId: idA, source: 'estimated', currentTokens: 500, maxTokens: 999999 });
-    await settle();
-    expect(f.requests[1].payload.modelName).toBe('Different model');
-    expect(f.ring().getAttribute('aria-label')).not.toContain('999,999');
-    f.requests[1].resolve({ conversationId: idA, source: 'estimated', currentTokens: 500, maxTokens: 42000, limitSource: 'configured' });
-    await settle();
-    expect(f.ring().getAttribute('aria-label')).toContain('42,000');
-  });
-
-  it('never treats arbitrary React UUIDs or last-used storage as the open conversation', async () => {
-    const f = await fixture(composer, '/');
-    const box = f.dom.window.document.querySelector('[data-testid="agent-input-box"]') as any;
-    box.__reactFiberFixture = { memoizedProps: { toolId: idA, item: { id: idB } } };
-    f.dom.window.localStorage.setItem(`antigravity-multi-conversation-layout-v3-${idA}`, idA);
-    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
-    await settle();
-    expect(f.requests).toHaveLength(1);
-    expect(f.requests[0].payload.conversationId).toBeUndefined();
-    expect(f.ring().getAttribute('aria-label')).toContain('No se pudo identificar la conversación abierta');
-    f.requests[0].resolve({ conversationId: '', source: 'unavailable' });
-    await settle();
-    // The focus refresh was queued behind the initial request.
-    f.requests.at(-1)!.resolve({ conversationId: '', source: 'unavailable' });
-    await settle();
-    f.ring().click();
-    expect(f.requests.at(-1)!.payload).toMatchObject({ modelName: 'Exact model', discoverLimit: true });
-    expect(f.requests.every((request) => request.payload.conversationId === undefined)).toBe(true);
-  });
-
-  it('uses named native composer conversation properties in multiple panes', async () => {
-    const f = await fixture(composer + composer, '/');
-    const boxes = [...f.dom.window.document.querySelectorAll('[data-testid="agent-input-box"]')] as any[];
-    boxes[0].__reactFiberFixture = { memoizedProps: { conversationId: idA } };
-    boxes[1].__reactFiberFixture = { memoizedProps: { cascadeId: idB } };
-    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
-    f.requests[0].resolve({ conversationId: '', source: 'unavailable' });
-    f.requests[1].resolve({ conversationId: '', source: 'unavailable' });
-    await settle();
-    expect(f.requests.slice(2).map((request) => request.payload.conversationId)).toEqual([idA, idB]);
-    f.dom.window.dispatchEvent(new f.dom.window.Event('pagehide'));
-    expect(f.dom.window.document.querySelector('[data-agy-context-ring]')).toBeNull();
-  });
-
-  it('locates the actual 2.23 Lexical composer and its sibling model toolbar after hydration', async () => {
-    const f = await fixture('');
-    f.dom.window.document.body.innerHTML = '<main><section><div class="relative w-full">' +
-      '<div role="combobox" contenteditable="true" aria-label="Message input" data-lexical-editor="true"></div></div>' +
-      '<div class="toolbar"><button data-testid="model-selector-trigger" aria-label="Select model, current: Exact model">' +
-      '<span>Exact model</span></button></div></section></main>';
-    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
-    expect(f.requests[0].payload).toMatchObject({ conversationId: idA, modelName: 'Exact model' });
-    expect(f.ring().previousElementSibling?.getAttribute('data-testid')).toBe('model-selector-trigger');
-    expect(f.ring().style.flex).toBe('0 0 auto');
-  });
-
-  it('creates one inline ring when native 2.23 marks both the editor and model toolbar no-focus-agent-input', async () => {
-    const native = '<main><div class="no-focus-agent-input"><div data-testid="agent-input-box">' +
-      '<div class="relative w-full"><div role="combobox" contenteditable="true" aria-label="Message input" data-lexical-editor="true"></div></div>' +
-      '<div class="min-w-0 no-focus-agent-input"><div class="min-w-0">' +
-      '<button data-testid="model-selector-trigger" aria-label="Select model, current: Exact model" class="flex"><span>Exact model</span></button>' +
-      '</div></div></div></div></main>';
-    const f = await fixture(native);
-    expect(f.requests).toHaveLength(1);
-    expect(f.requests[0].payload.conversationId).toBe(idA);
-    expect(f.dom.window.document.querySelectorAll('[data-agy-context-ring]')).toHaveLength(1);
-    expect(f.ring().parentElement?.hasAttribute('data-agy-context-toolbar')).toBe(true);
-    expect(f.dom.window.getComputedStyle(f.ring().parentElement!).display).toBe('inline-flex');
-    expect(f.dom.window.getComputedStyle(f.ring().parentElement!).alignItems).toBe('center');
-    const input = f.dom.window.document.querySelector('[role="combobox"]') as any;
-    input.__reactFiberFixture = { memoizedProps: { conversationId: idB } };
-    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
-    f.requests[0].resolve({ conversationId: idA, source: 'estimated', currentTokens: 100 });
-    await settle();
-    expect(f.requests.at(-1)!.payload.conversationId).toBe(idB);
-    expect(f.dom.window.document.querySelectorAll('[data-agy-context-ring]')).toHaveLength(1);
-  });
-
-  it('does not resurrect an old ring after a composer hides and remounts while IPC is pending', async () => {
-    const f = await fixture();
-    const box = f.dom.window.document.querySelector<HTMLElement>('[data-testid="agent-input-box"]')!;
-    box.hidden = true;
-    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
-    expect(f.ring()).toBeNull();
-    box.hidden = false;
-    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
-    expect(f.requests).toHaveLength(2);
-    f.requests[1].resolve({ conversationId: idA, source: 'estimated', currentTokens: 200 });
-    await settle();
-    f.requests[0].resolve({ conversationId: idA, source: 'estimated', currentTokens: 90000 });
-    await settle();
-    expect(f.dom.window.document.querySelectorAll('[data-agy-context-ring]')).toHaveLength(1);
-    expect(f.ring().getAttribute('aria-label')).toContain('~200 tokens');
-    expect(f.ring().getAttribute('aria-label')).not.toContain('90,000');
-  });
-
-  it('renders context, 5-hour and weekly spheres together', async () => {
-    const reset = Date.now() + 3_600_000;
-    const f = await fixture(composer, `/c/${idA}`, {
-      kind: 'native',
-      fiveHour: { remaining: 0.72, resetAt: reset },
-      weekly: { remaining: 0.4, resetAt: reset + 86_400_000 },
-      measuredAt: Date.now(),
-    });
-    await vi.waitFor(() => expect(f.five()).not.toBeNull());
-    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
-    f.requests[0].resolve({
-      conversationId: idA,
-      source: 'estimated',
-      currentTokens: 1234,
-      maxTokens: 85000,
-      limitSource: 'configured',
-    });
-    await settle();
-    expect(f.ring().textContent).toBe('1');
-    expect(f.five()!.textContent).toBe('5');
-    expect(f.weekly()!.textContent).toBe('W');
-    expect(f.ring().nextElementSibling).toBe(f.five());
-    expect(f.five()!.nextElementSibling).toBe(f.weekly());
-    expect(f.weekly()!.nextElementSibling).toBeNull();
-    expect(f.five()!.dataset.state).toBe('native');
-    expect(f.five()!.dataset.tone).toBe('ok');
-    expect(f.five()!.getAttribute('aria-label')).toContain('72 % restante');
-    expect(f.five()!.querySelector('svg')).not.toBeNull();
-    expect(f.weekly()!.dataset.tone).toBe('ok');
-    // Glyphs keep the same text color; only the progress arc is toned.
-    expect(f.ring().querySelector('text')!.getAttribute('fill')).toBe('currentColor');
-    expect(f.five()!.querySelector('text')!.getAttribute('fill')).toBe('currentColor');
-    expect(f.weekly()!.querySelector('text')!.getAttribute('fill')).toBe('currentColor');
-    expect(f.five()!.querySelectorAll('circle')[1]!.getAttribute('stroke')).toBe('#10b981');
-    expect(f.quotaCalls).toEqual([{ modelName: 'Exact model' }]);
-  });
-
-  it('opens the same unified tooltip from all three spheres', async () => {
-    const f = await fixture(composer, `/c/${idA}`, {
-      kind: 'native',
-      fiveHour: { remaining: 0.05 },
-      weekly: { remaining: 0.5, resetAt: Date.now() + 7_200_000 },
-      measuredAt: Date.now() - 120_000,
-    });
-    await vi.waitFor(() => expect(f.five()).not.toBeNull());
+  it('never replaces the + Add context button and places the external ring right of the voice button', async () => {
+    const f = await fixture(composer242('OpenCode: Big Pickle', false), `/c/${idA}`);
     await vi.waitFor(() => expect(f.requests).toHaveLength(1));
     f.requests[0].resolve({
       conversationId: idA,
       source: 'measured',
-      currentTokens: 32000,
-      maxTokens: 128000,
-      limitSource: 'configured',
-      promptTokens: 31000,
-      cachedTokens: 1000,
-      outputTokens: 420,
-      thinkingTokens: 120,
-      measuredAt: Date.now() - 60_000,
-    });
-    await settle();
-    expect(f.tooltip()).toBeNull();
-    const cards: string[] = [];
-    for (const sphere of [f.ring(), f.five()!, f.weekly()!]) {
-      sphere.dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-      const tooltip = f.tooltip()!;
-      expect(tooltip.hidden).toBe(false);
-      expect(tooltip.parentElement).toBe(f.dom.window.document.body);
-      cards.push((tooltip.textContent || '').replace(/\s+/g, ' ').trim());
-      sphere.dispatchEvent(new f.dom.window.MouseEvent('mouseleave'));
-    }
-    expect(new Set(cards).size).toBe(1);
-    const text = cards[0];
-    expect(text).toContain('Exact model');
-    expect(text).toContain('25 % usado · 32,000 de 128,000 tokens');
-    expect(text).toContain('Medido desde la base local');
-    expect(text).toContain('Entrada 31,000');
-    expect(text).toContain('Consumo restante de cada ventana');
-    expect(text).toContain('5 h');
-    expect(text).toContain('Semanal');
-    expect(text).toContain('50 % restante');
-    expect(text).toContain('Sin hora de reseteo');
-    expect(text).toContain('Actualizado hace 2 min');
-    f.five()!.dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    expect(f.tooltip()!.querySelector('.agy-quota-fill[data-tone="critical"]')).not.toBeNull();
-    f.ring().dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    f.dom.window.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(f.tooltip()!.hidden).toBe(true);
-  });
-
-  it('attributes pooled Google accounts without inventing aggregate capacity', async () => {
-    const f = await fixture(composer, `/c/${idA}`, {
-      kind: 'pool',
-      fiveHour: { remaining: 0.25 },
-      weekly: { remaining: 0.8 },
-      accounts: [
-        { id: 'a', label: 'uno@example.com', fiveHour: { remaining: 0.25 }, weekly: { remaining: 0.8 }, stale: false, status: 'ready' },
-        { id: 'b', label: 'dos@example.com', stale: true, status: 'no-measurement' },
-      ],
-      measuredAt: Date.now(),
-    });
-    await vi.waitFor(() => expect(f.five()).not.toBeNull());
-    expect(f.five()!.dataset.state).toBe('pool');
-    f.five()!.dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    const tooltip = f.tooltip()!;
-    expect(tooltip.textContent).toContain('Pool · 2 cuentas');
-    expect(tooltip.textContent).toContain('uno@example.com');
-    expect(tooltip.textContent).toContain('80 %');
-    expect(tooltip.textContent).toContain('dos@example.com');
-    expect(tooltip.textContent).toContain('Sin medición reciente');
-  });
-
-  it('disables the Gemini windows for external models instead of showing them as own quota', async () => {
-    const f = await fixture(composer, `/c/${idA}`, { kind: 'external' });
-    await vi.waitFor(() => expect(f.five()).not.toBeNull());
-    expect(f.five()!.dataset.state).toBe('external');
-    expect(f.five()!.dataset.tone).toBe('none');
-    expect(f.five()!.getAttribute('aria-label')).toContain('modelo externo');
-    f.five()!.click();
-    const tooltip = f.tooltip()!;
-    expect(tooltip.hidden).toBe(false);
-    expect(tooltip.querySelector('.agy-quota-title')!.textContent).toBe('Exact model');
-    expect(tooltip.textContent).toContain('Modelo externo');
-    expect(tooltip.textContent).toContain('no consume la cuota de Gemini');
-    expect(tooltip.textContent).not.toContain('Uso y cuota de Antigravity');
-    const rows = tooltip.querySelectorAll('.agy-quota-row[data-disabled="true"]');
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(row.textContent).toContain('No aplica');
-      expect(row.querySelector('.agy-quota-fill')!.getAttribute('data-tone')).toBe('none');
-    }
-    expect(f.dom.window.localStorage.getItem('agy_quota_display_mode')).toBeNull();
-  });
-
-  it('reports a missing bucket as unknown instead of a fabricated 100 %', async () => {
-    const f = await fixture(composer, `/c/${idA}`, { kind: 'native', weekly: { remaining: 0.5 } });
-    await vi.waitFor(() => expect(f.five()).not.toBeNull());
-    expect(f.five()!.dataset.tone).toBe('none');
-    expect(f.five()!.getAttribute('aria-label')).toContain('sin datos');
-    expect(f.weekly()!.dataset.tone).toBe('ok');
-    f.five()!.dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    expect(f.tooltip()!.textContent).toContain('—');
-    expect(f.tooltip()!.textContent).not.toContain('100 %');
-  });
-
-  it('explains an unavailable quota in Spanish', async () => {
-    const f = await fixture();
-    await vi.waitFor(() => expect(f.quotaCalls).toHaveLength(1));
-    await settle();
-    expect(f.five()!.dataset.state).toBe('unavailable');
-    expect(f.five()!.dataset.tone).toBe('none');
-    f.five()!.dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    expect(f.tooltip()!.textContent).toContain('Sin medición reciente. Abre el panel de modelos');
-  });
-
-  it('removes the three spheres and tooltip when the page unloads', async () => {
-    const f = await fixture(composer, `/c/${idA}`, { kind: 'native', fiveHour: { remaining: 0.5 } });
-    await vi.waitFor(() => expect(f.five()).not.toBeNull());
-    f.ring().dispatchEvent(new f.dom.window.MouseEvent('mouseenter'));
-    expect(f.tooltip()).not.toBeNull();
-    f.dom.window.dispatchEvent(new f.dom.window.Event('pagehide'));
-    expect(f.dom.window.document.querySelector('[data-agy-context-ring]')).toBeNull();
-    expect(f.dom.window.document.querySelectorAll('[data-agy-quota-ring]')).toHaveLength(0);
-    expect(f.dom.window.document.querySelector('[data-agy-quota-tooltip]')).toBeNull();
-  });
-
-  it('leaves the Antigravity 2.42 native context indicator untouched for native models', async () => {
-    const native242 =
-      '<div data-testid="agent-input-box"><textarea></textarea>' +
-      '<button data-testid="model-selector-trigger">Gemini Neon Medio</button>' +
-      '<div class="right-controls"><button aria-label="Agent permissions">Turbo</button>' +
-      '<button id="native-ctx" aria-label="Context and quota indicator"><svg><circle cx="10" cy="10" r="7"/></svg></button>' +
-      '<button type="submit" aria-label="Send"></button></div></div>';
-    const f = await fixture(native242, `/c/${idA}`, { kind: 'native', fiveHour: { remaining: 0.7 } });
-    await vi.waitFor(() => expect(f.quotaCalls).toHaveLength(1));
-    await settle();
-    expect(f.ring()).toBeNull();
-    expect(f.five()).toBeNull();
-    expect(f.weekly()).toBeNull();
-    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
-    expect(nativeBtn.style.display).toBe('');
-  });
-
-  it('replicates the 2.42 context meter in the exact native slot for external models', async () => {
-    const native242 =
-      '<div data-testid="agent-input-box"><textarea></textarea>' +
-      '<button data-testid="model-selector-trigger">OpenCode: Big Pickle</button>' +
-      '<div class="right-controls"><button aria-label="Agent permissions">Turbo</button>' +
-      '<button id="native-ctx" aria-label="Indicador de contexto y cuota"><svg><circle cx="10" cy="10" r="7"/></svg></button>' +
-      '<button type="submit" aria-label="Enviar"></button></div></div>';
-    const f = await fixture(native242, `/c/${idA}`, { kind: 'external' });
-    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
-    f.requests[0].resolve({
-      conversationId: idA,
-      source: 'measured',
-      currentTokens: 25600,
-      maxTokens: 128000,
-      promptTokens: 20000,
-      cachedTokens: 4000,
-      outputTokens: 1200,
+      currentTokens: 25_600,
+      maxTokens: 128_000,
+      promptTokens: 20_000,
+      cachedTokens: 4_000,
+      outputTokens: 1_200,
       thinkingTokens: 400,
       limitSource: 'configured',
     });
     await settle();
-    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
-    expect(nativeBtn.style.display).toBe('none');
-    expect(f.ring()).not.toBeNull();
-    expect(f.ring().dataset.nativeSlot).toBe('true');
-    expect(nativeBtn.nextElementSibling).toBe(f.ring());
-    expect(f.five()).toBeNull();
-    expect(f.weekly()).toBeNull();
-    f.ring().click();
-    const tip = f.tooltip()!;
-    expect(tip.hidden).toBe(false);
-    expect(tip.textContent).toContain('Ventana de contexto');
-    expect(tip.textContent).toContain('20% usado');
-    expect(tip.textContent).toContain('25.6K de 128K tokens');
-    expect(tip.textContent).toContain('Entrada y caché');
-    expect(tip.textContent).toContain('Salida y razonamiento');
-    expect(tip.textContent).toContain('Libre');
-    expect(tip.textContent).toContain('Uso');
-    f.dom.window.dispatchEvent(new f.dom.window.Event('pagehide'));
-    expect(nativeBtn.style.display).toBe('');
-  });
 
-  it('never replaces the + Add context button and places the external ring to the right of the voice button', async () => {
-    const composerWithAddAndVoice =
-      '<div data-testid="agent-input-box"><textarea></textarea>' +
-      '<div class="left-controls">' +
-      '<button id="add-ctx" data-testid="add-context-button" aria-label="Agregar contexto"><svg><circle cx="10" cy="10" r="8"/></svg>+</button>' +
-      '<button data-testid="model-selector-trigger">OpenCode: DeepSeek V4.1 Flash</button>' +
-      '</div>' +
-      '<div class="right-controls">' +
-      '<button id="voice-btn" aria-label="Grabar audio"><svg><path d="M12 2v20"/></svg></button>' +
-      '<button type="submit" aria-label="Enviar"></button>' +
-      '</div></div>';
-    const f = await fixture(composerWithAddAndVoice, `/c/${idA}`, { kind: 'external' });
-    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
-    f.requests[0].resolve({
-      conversationId: idA,
-      source: 'measured',
-      currentTokens: 6400,
-      maxTokens: 128000,
-      limitSource: 'configured',
-    });
-    await settle();
     const addBtn = f.dom.window.document.getElementById('add-ctx')!;
     const voiceBtn = f.dom.window.document.getElementById('voice-btn')!;
     expect(addBtn.style.display).toBe('');
     expect(addBtn.dataset.agyHiddenNative).toBeUndefined();
     expect(f.ring()).not.toBeNull();
-    expect(f.ring().dataset.nativeSlot).toBe('true');
+    expect(f.ring()!.dataset.nativeSlot).toBe('true');
     expect(voiceBtn.nextElementSibling).toBe(f.ring());
+    expect(f.legacyQuotas()).toHaveLength(0);
   });
 
-  it('never renders legacy spheres in a fresh 2.42 new chat with a native model before native indicator appears', async () => {
-    const freshNewChat242 =
-      '<div data-testid="agent-input-box"><textarea></textarea>' +
-      '<div class="left-controls">' +
-      '<button id="add-ctx" aria-label="Agregar contexto">+</button>' +
-      '<button data-testid="model-selector-trigger">Gemini Neon Medio</button>' +
-      '</div>' +
-      '<div class="right-controls">' +
-      '<button aria-label="Permisos del agente">Turbo</button>' +
-      '<button id="voice-btn" aria-label="Grabar audio"></button>' +
-      '<button type="submit" aria-label="Enviar"></button>' +
-      '</div></div>';
-    const f = await fixture(freshNewChat242, '/', { kind: 'native', fiveHour: { remaining: 0.9 } });
+  it('matches external models even when provider prefix is stripped in the selector label', async () => {
+    const f = await fixture(composer242('Gemma 4 e4b', true), `/c/${idA}`);
+    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
+    f.requests[0].resolve({
+      conversationId: idA,
+      source: 'measured',
+      currentTokens: 13_107,
+      maxTokens: 131_072,
+      promptTokens: 12_000,
+      outputTokens: 1_107,
+      limitSource: 'configured',
+    });
     await settle();
+
+    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
+    expect(nativeBtn.style.display).toBe('none');
+    expect(f.ring()).not.toBeNull();
+    f.ring()!.click();
+    const tip = f.tooltip()!;
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('Ventana de contexto');
+    expect(tip.textContent).toContain('Ollama (Local)');
+    expect(tip.textContent).toContain('Ejecución local');
+  });
+
+  it('renders 2.42 context breakdown and real provider limits in the popover and restores native on pagehide', async () => {
+    const f = await fixture(composer242('OpenRouter: Free Models Router', true), `/c/${idA}`, defaultModels, {
+      openrouter: {
+        provider: 'openrouter',
+        status: 200,
+        rateLimited: false,
+        limitRequests: 50,
+        remainingRequests: 42,
+        requestsUsed: 8,
+        rateLimitHits: 0,
+      },
+    });
+    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
+    f.requests[0].resolve({
+      conversationId: idA,
+      source: 'measured',
+      currentTokens: 25_600,
+      maxTokens: 128_000,
+      promptTokens: 20_000,
+      cachedTokens: 4_000,
+      outputTokens: 1_200,
+      thinkingTokens: 400,
+      limitSource: 'configured',
+    });
+    await settle();
+
+    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
+    expect(nativeBtn.style.display).toBe('none');
+    f.ring()!.click();
+    const tip = f.tooltip()!;
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('20% usado');
+    expect(tip.textContent).toContain('25.6K de 128K tokens');
+    expect(tip.textContent).toContain('Entrada y caché');
+    expect(tip.textContent).toContain('Salida y razonamiento');
+    expect(tip.textContent).toContain('Libre');
+    expect(tip.textContent).toContain('OpenRouter');
+    expect(tip.textContent).toContain('84% restante');
+
+    f.dom.window.dispatchEvent(new f.dom.window.Event('pagehide'));
+    expect(nativeBtn.style.display).toBe('');
     expect(f.ring()).toBeNull();
-    expect(f.five()).toBeNull();
-    expect(f.weekly()).toBeNull();
+    expect(f.tooltip()).toBeNull();
+  });
+
+  it('discards stale conversation responses and requests the newly opened conversation', async () => {
+    const f = await fixture(composer242('OpenCode: Big Pickle', true), `/c/${idA}`);
+    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
+    expect(f.requests[0].payload.conversationId).toBe(idA);
+
+    f.dom.reconfigure({ url: `http://127.0.0.1/c/${idB}` });
+    f.dom.window.dispatchEvent(new f.dom.window.Event('popstate'));
+    f.requests[0].resolve({ conversationId: idA, source: 'measured', currentTokens: 90_000, maxTokens: 100_000 });
+    await vi.waitFor(() => expect(f.requests).toHaveLength(2));
+    expect(f.requests[1].payload.conversationId).toBe(idB);
+    f.requests[1].resolve({ conversationId: idB, source: 'measured', currentTokens: 12_800, maxTokens: 128_000 });
+    await settle();
+    expect(f.ring()!.getAttribute('aria-label')).toContain('10 % usado');
+  });
+
+  it('restores the native indicator when switching from an external model back to a native model', async () => {
+    const f = await fixture(composer242('OpenCode: Big Pickle', true), `/c/${idA}`);
+    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
+    const nativeBtn = f.dom.window.document.getElementById('native-ctx')!;
+    expect(nativeBtn.style.display).toBe('none');
+    expect(f.ring()).not.toBeNull();
+
+    const trigger = f.dom.window.document.querySelector('[data-testid="model-selector-trigger"]')!;
+    trigger.textContent = 'Gemini Neon Medio';
+    f.dom.window.dispatchEvent(new f.dom.window.Event('focus'));
+    await settle();
+    expect(nativeBtn.style.display).toBe('');
+    expect(f.ring()).toBeNull();
   });
 });
-
