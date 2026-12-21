@@ -434,5 +434,35 @@ describe('reactive context ring', () => {
     f.dom.window.dispatchEvent(new f.dom.window.Event('pagehide'));
     expect(nativeBtn.style.display).toBe('');
   });
+
+  it('never replaces the + Add context button and places the external ring to the right of the voice button', async () => {
+    const composerWithAddAndVoice =
+      '<div data-testid="agent-input-box"><textarea></textarea>' +
+      '<div class="left-controls">' +
+      '<button id="add-ctx" data-testid="add-context-button" aria-label="Agregar contexto"><svg><circle cx="10" cy="10" r="8"/></svg>+</button>' +
+      '<button data-testid="model-selector-trigger">OpenCode: DeepSeek V4.1 Flash</button>' +
+      '</div>' +
+      '<div class="right-controls">' +
+      '<button id="voice-btn" aria-label="Grabar audio"><svg><path d="M12 2v20"/></svg></button>' +
+      '<button type="submit" aria-label="Enviar"></button>' +
+      '</div></div>';
+    const f = await fixture(composerWithAddAndVoice, `/c/${idA}`, { kind: 'external' });
+    await vi.waitFor(() => expect(f.requests).toHaveLength(1));
+    f.requests[0].resolve({
+      conversationId: idA,
+      source: 'measured',
+      currentTokens: 6400,
+      maxTokens: 128000,
+      limitSource: 'configured',
+    });
+    await settle();
+    const addBtn = f.dom.window.document.getElementById('add-ctx')!;
+    const voiceBtn = f.dom.window.document.getElementById('voice-btn')!;
+    expect(addBtn.style.display).toBe('');
+    expect(addBtn.dataset.agyHiddenNative).toBeUndefined();
+    expect(f.ring()).not.toBeNull();
+    expect(f.ring().dataset.nativeSlot).toBe('true');
+    expect(voiceBtn.nextElementSibling).toBe(f.ring());
+  });
 });
 

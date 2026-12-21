@@ -30,6 +30,7 @@ window.addEventListener('DOMContentLoaded', () => {
   type Target = {
     trigger: HTMLElement;
     nativeIndicator?: HTMLElement;
+    voiceButton?: HTMLElement;
     conversationId?: string;
     modelName: string;
     key: string;
@@ -840,24 +841,69 @@ window.addEventListener('DOMContentLoaded', () => {
     return undefined;
   }
 
-  function findNativeContextIndicator(scope: HTMLElement, trigger: HTMLElement): HTMLElement | undefined {
+  function isComposerActionButton(node: HTMLElement): boolean {
+    const testId = (node.getAttribute('data-testid') || '').toLowerCase();
+    const label = (node.getAttribute('aria-label') || '').toLowerCase();
+    const title = (node.getAttribute('title') || '').toLowerCase();
+    const txt = text(node).toLowerCase();
+    if (txt === '+' || txt === '＋') return true;
+    const meta = `${testId} ${label} ${title}`;
+    if (
+      /\b(add|attach|agregar|añadir|adjuntar|plus|mention|mencionar|upload|file|archivo|image|imagen|voice|voz|mic|microphone|micrófono|dictat|record|grabar|audio|send|enviar|submit|stop|detener|cancel|cancelar|permission|permiso|turbo|review|plan|model[-_]?selector)\b/i.test(
+        meta,
+      )
+    )
+      return true;
+    return node.getAttribute('type') === 'submit';
+  }
+
+  function findVoiceButton(scope: HTMLElement, trigger: HTMLElement): HTMLElement | undefined {
     const candidates = Array.from(scope.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((node) => {
       if (
         node === trigger ||
+        node.hasAttribute('data-agy-context-ring') ||
+        node.hasAttribute('data-agy-quota-ring') ||
+        node.closest('[data-agy-quota-tooltip]') ||
+        !visible(node)
+      )
+        return false;
+      return true;
+    });
+    return candidates.find((node) => {
+      const meta = `${node.getAttribute('data-testid') || ''} ${node.getAttribute('aria-label') || ''} ${node.getAttribute('title') || ''}`;
+      return /\b(voice|voz|mic|microphone|micrófono|dictat\w*|record|grabar|audio)\b/i.test(meta);
+    });
+  }
+
+  function findNativeContextIndicator(
+    scope: HTMLElement,
+    trigger: HTMLElement,
+    voiceButton?: HTMLElement,
+  ): HTMLElement | undefined {
+    const candidates = Array.from(scope.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((node) => {
+      if (
+        node === trigger ||
+        node === voiceButton ||
         node.hasAttribute('data-agy-context-ring') ||
         node.hasAttribute('data-agy-quota-ring') ||
         node.closest('[data-agy-quota-tooltip]')
       )
         return false;
       // Si lo ocultamos nosotros por modelo externo, sigue siendo el indicador nativo de este composer.
-      if (node.dataset.agyHiddenNative === '1') return true;
-      return visible(node);
+      if (node.dataset.agyHiddenNative === '1') return !isComposerActionButton(node);
+      if (!visible(node)) return false;
+      return !isComposerActionButton(node);
     });
     const byAttr = candidates.find((node) => {
       const testId = (node.getAttribute('data-testid') || '').toLowerCase();
       const label = (node.getAttribute('aria-label') || '').toLowerCase();
       const title = (node.getAttribute('title') || '').toLowerCase();
-      if (/context|quota|usage/.test(testId)) return true;
+      if (
+        /(?:context[-_]?(?:window|usage|meter|indicator|ring)|quota[-_]?(?:indicator|ring|meter)|token[-_]?usage)/i.test(
+          testId,
+        )
+      )
+        return true;
       if (
         /(?:context\s*window|ventana\s*de\s*contexto|context\s*(?:and|y)\s*quota|indicador\s*de\s*contexto|token\s*usage|uso\s*de\s*contexto)/i.test(
           `${label} ${title}`,
@@ -868,8 +914,8 @@ window.addEventListener('DOMContentLoaded', () => {
     });
     if (byAttr) return byAttr;
     // Heurística estructural de Antigravity 2.42: botón circular con SVG <circle> sin texto,
-    // ubicado junto al botón de permisos (Turbo/Review) o antes del botón de voz/enviar.
-    return candidates.find((node) => {
+    // ubicado junto al botón de grabar audio/voz o permisos/enviar (nunca el botón + de agregar contexto).
+    const structural = candidates.filter((node) => {
       if (text(node).length > 4) return false;
       const svg = node.querySelector('svg');
       if (!svg || !svg.querySelector('circle')) return false;
@@ -882,12 +928,19 @@ window.addEventListener('DOMContentLoaded', () => {
         const sibLabel = (sib.getAttribute('aria-label') || '').toLowerCase();
         const sibText = (sib.textContent || '').trim().toLowerCase();
         return (
-          /send|enviar|voice|voz|mic|microphone|micrófono|permission|permiso|turbo|review|plan/.test(
+          /send|enviar|voice|voz|mic|microphone|micrófono|grabar|audio|permission|permiso|turbo|review|plan/.test(
             `${sibLabel} ${sibText}`,
           ) || sib.getAttribute('type') === 'submit'
         );
       });
     });
+    if (voiceButton && structural.length > 0) {
+      const afterVoice = structural.find(
+        (node) => Boolean(voiceButton.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING),
+      );
+      if (afterVoice) return afterVoice;
+    }
+    return structural[0];
   }
 
   function readTarget(composer: HTMLElement): Target | undefined {
@@ -917,7 +970,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!trigger || !visible(trigger)) return undefined;
     const modelName = text(trigger);
     if (!modelName) return undefined;
-    const nativeIndicator = findNativeContextIndicator(scope, trigger);
+    const voiceButton = findVoiceButton(scope, trigger);
+    const nativeIndicator = findNativeContextIndicator(scope, trigger, voiceButton);
     let conversationId = conversationIdentity(composer) || conversationIdentity(trigger);
     const panel = composer.closest<HTMLElement>('[data-testid="conversation-view"], [data-testid="cascade-view"], [data-conversation-id], [data-cascade-id]');
     if (!conversationId && panel) conversationId = conversationIdentity(panel);
@@ -926,7 +980,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const route = `${window.location.pathname} ${window.location.hash}`;
       conversationId = idFrom(route.match(/(?:\/c\/|\/conversation\/)([a-f0-9-]{36})(?:[/?#\s]|$)/i)?.[1]);
     }
-    return { trigger, nativeIndicator, modelName, conversationId, key: `${conversationId || ''}\n${modelName}` };
+    return { trigger, nativeIndicator, voiceButton, modelName, conversationId, key: `${conversationId || ''}\n${modelName}` };
   }
 
   function render(state: State): void {
@@ -979,19 +1033,25 @@ window.addEventListener('DOMContentLoaded', () => {
     if (ring.title) ring.removeAttribute('title');
     if (ring.getAttribute('aria-label') !== description) ring.setAttribute('aria-label', description);
 
-    if (nativeIndicator && external) {
-      // Misma posición y estética que el medidor nativo de 2.42, adaptado al modelo externo.
-      if (state.hiddenNative && state.hiddenNative !== nativeIndicator) restoreHiddenNative(state);
-      if (nativeIndicator.dataset.agyHiddenNative !== '1') {
-        nativeIndicator.dataset.agyPrevDisplay = nativeIndicator.style.display || '';
-        nativeIndicator.dataset.agyHiddenNative = '1';
-        nativeIndicator.style.display = 'none';
+    const voiceButton = target.voiceButton;
+    if (external && (voiceButton || nativeIndicator)) {
+      // Misma posición y estética que el medidor nativo de 2.42: siempre a la derecha de grabar audio (si existe).
+      if (nativeIndicator) {
+        if (state.hiddenNative && state.hiddenNative !== nativeIndicator) restoreHiddenNative(state);
+        if (nativeIndicator.dataset.agyHiddenNative !== '1') {
+          nativeIndicator.dataset.agyPrevDisplay = nativeIndicator.style.display || '';
+          nativeIndicator.dataset.agyHiddenNative = '1';
+          nativeIndicator.style.display = 'none';
+        }
+        state.hiddenNative = nativeIndicator;
+      } else {
+        restoreHiddenNative(state);
       }
-      state.hiddenNative = nativeIndicator;
       ring.dataset.nativeSlot = 'true';
       const svg = nativeRingSvg(fraction);
       if (ring.innerHTML !== svg) ring.innerHTML = svg;
-      if (nativeIndicator.nextElementSibling !== ring) nativeIndicator.insertAdjacentElement('afterend', ring);
+      const anchor = voiceButton || nativeIndicator!;
+      if (anchor.nextElementSibling !== ring) anchor.insertAdjacentElement('afterend', ring);
       refreshProviderLimits();
       renderQuota(state);
       return;

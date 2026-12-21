@@ -118,6 +118,31 @@ async function boundedErrorBody(upstream: http.IncomingMessage): Promise<string>
 }
 
 /** Classify schema errors without returning provider text, credentials or echoed prompts. */
+function formatRetryWait(retryAfterMs: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0 && minutes > 0) return `~${hours} h ${minutes} min`;
+  if (hours > 0) return `~${hours} h`;
+  return `~${totalMinutes} min`;
+}
+
+function classifyExternalRateLimit(
+  status: number,
+  retryAfterMs: number,
+  errorBody: string,
+): { terminal: boolean; message: string } | undefined {
+  if (status !== 429) return undefined;
+  const quotaReached = /FreeUsageLimitError|free usage limit|quota.?exceeded|insufficient_quota|usage limit reached/i.test(
+    errorBody,
+  );
+  if (!quotaReached && retryAfterMs < 60_000) return undefined;
+  const wait = retryAfterMs >= 60_000 ? ` Reintenta en ${formatRetryWait(retryAfterMs)} o cambia de modelo.` : ' Cambia de modelo o intenta más tarde.';
+  return {
+    terminal: true,
+    message: `Límite de cuota del proveedor alcanzado (HTTP 429).${wait}`,
+  };
+}
 function toolSchemaErrorHint(body: string): string {
   let message = body;
   if (message.startsWith('{') || message.startsWith('[')) {
@@ -460,7 +485,8 @@ export async function runCustomModelRequest(
             const errorBody =
               status === 400 ||
               status === 422 ||
-              (cloudCode && [403, 429].includes(status)) ||
+              status === 429 ||
+              (cloudCode && status === 403) ||
               (opencode && [401, 403].includes(status))
                 ? await boundedErrorBody(upstream)
                 : '';
@@ -469,6 +495,7 @@ export async function runCustomModelRequest(
                 ? classifyGoogleRateLimit(errorBody, upstream.headers['retry-after'])
                 : undefined;
             const retryAfter = decision?.retryAfterMs ?? parseRetryAfter(upstream.headers['retry-after']);
+            const externalRateLimit = !cloudCode ? classifyExternalRateLimit(status, retryAfter, errorBody) : undefined;
             const hint = status === 400 || status === 422 ? toolSchemaErrorHint(errorBody) : '';
             upstream.destroy();
             throw new UpstreamError(
@@ -477,12 +504,14 @@ export async function runCustomModelRequest(
                   ? decision && status === 403
                     ? 'Google Cloud Code reported a rate or quota limit (HTTP 403). Respect the provider retry/reset delay; signing in again does not increase quota.'
                     : describeGoogleAccessError(status).message
-                  : opencode && [401, 403].includes(status)
-                    ? describeOpencodeAccessError(status, errorBody)
-                    : `Upstream returned HTTP ${status}.`
+                  : externalRateLimit
+                    ? externalRateLimit.message
+                    : opencode && [401, 403].includes(status)
+                      ? describeOpencodeAccessError(status, errorBody)
+                      : `Upstream returned HTTP ${status}.`
               }${hint}`,
               status,
-              !!decision || status === 408 || status === 429 || status >= 500,
+              externalRateLimit?.terminal ? false : !!decision || status === 408 || status === 429 || status >= 500,
               retryAfter,
               status !== 400 && status !== 422,
               decision,
@@ -749,7 +778,14 @@ export async function runCustomModelRequest(
         res.write(
           `event: error\ndata: ${JSON.stringify({ error: { message: failure.message, code: failure.status } })}\n\n`,
         );
-      else {
+      else if (isStream && kind === 'request' && failure.status === 429 && !failure.retryable && !failure.googleRateLimit) {
+        // Evita que Antigravity quede reintentando en bucle ("pensando") ante cuotas agotadas de proveedores externos.
+        writeCandidate({
+          content: { parts: [{ text: `⚠️ ${failure.message}` }], role: 'model' },
+          finishReason: 'STOP',
+          index: 0,
+        });
+      } else {
         res.writeHead(failure.status, { 'Content-Type': 'application/json' });
         res.write(JSON.stringify({ error: { message: failure.message } }));
       }
